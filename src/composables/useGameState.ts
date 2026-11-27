@@ -359,6 +359,11 @@ export function useGameState(
     broadcastRemoteClock()
   }
 
+  /** 远程对局中，己方棋钟进入读秒时提醒（失焦判断由 notifyRemote 负责） */
+  const notifyLowTimeIfMine = (color: Color) => {
+    if (isRemote.value && color === playerColor.value) notifyRemote('low-time')
+  }
+
   const startClock = (color: Color) => {
     if (whiteTimeSeconds.value === null || whiteTimeSeconds.value === 0 || isGameOver.value) {
       stopClock()
@@ -370,18 +375,29 @@ export function useGameState(
     activeClockColor.value = color
     startRemoteClockBroadcast()
 
+    // 按真实流逝时间扣减，而不是每次固定减 0.1：
+    // 页面在后台时浏览器会把定时器降频到约 1 秒一次，固定步长会让棋钟走慢
+    let lastTickAt = performance.now()
+
     clockTimer = window.setInterval(() => {
       if (!clockStarted.value || !activeClockColor.value || isGameOver.value) {
         stopClock()
         return
       }
 
+      const now = performance.now()
+      const rawElapsed = (now - lastTickAt) / 1000
+      lastTickAt = now
+      // 远程对局以真实时间为准；本地 / 人机对局限制单次扣减，避免休眠唤醒后瞬间超时
+      const elapsed = isRemote.value ? rawElapsed : Math.min(rawElapsed, 1)
+
       if (activeClockColor.value === 'white') {
         if (whiteTimeSeconds.value !== null) {
-          whiteTimeSeconds.value = Math.max(0, +(whiteTimeSeconds.value - 0.1).toFixed(1))
+          whiteTimeSeconds.value = Math.max(0, +(whiteTimeSeconds.value - elapsed).toFixed(3))
           if (whiteTimeSeconds.value <= 10 && whiteTimeSeconds.value > 0 && !lowTimePlayedWhite) {
             lowTimePlayedWhite = true
             playSound('lowTime')
+            notifyLowTimeIfMine('white')
           }
           if (whiteTimeSeconds.value === 0) {
             handleClockTimeout('white')
@@ -389,10 +405,11 @@ export function useGameState(
         }
       } else {
         if (blackTimeSeconds.value !== null) {
-          blackTimeSeconds.value = Math.max(0, +(blackTimeSeconds.value - 0.1).toFixed(1))
+          blackTimeSeconds.value = Math.max(0, +(blackTimeSeconds.value - elapsed).toFixed(3))
           if (blackTimeSeconds.value <= 10 && blackTimeSeconds.value > 0 && !lowTimePlayedBlack) {
             lowTimePlayedBlack = true
             playSound('lowTime')
+            notifyLowTimeIfMine('black')
           }
           if (blackTimeSeconds.value === 0) {
             handleClockTimeout('black')
@@ -1811,6 +1828,7 @@ export function useGameState(
         stopClock()
         hasResigned.value = message.color
         playSound(message.color === playerColor.value ? 'defeat' : 'victory')
+        if (message.color !== playerColor.value) notifyRemote('opponent-resigned')
         break
       case 'rematch-request':
         pendingRematchRequest.value = true

@@ -14,6 +14,7 @@
       :black-time-seconds="blackTimeSeconds"
       :active-color="activeColor"
       :has-game-started="hasGameStarted"
+      :is-game-over="isGameOver"
       :test-id="clockTestId"
     />
 

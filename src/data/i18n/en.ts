@@ -84,6 +84,10 @@ const en: Record<MessageKey, string> = {
   'remote.notifyDrawOfferTitle': 'Opponent offers a draw',
   'remote.notifyRematchRequestTitle': 'Opponent wants a rematch',
   'remote.notifyRequestBody': 'Click to return to the game and respond',
+  'remote.notifyOpponentResignedTitle': 'Opponent resigned',
+  'remote.notifyOpponentResignedBody': 'You won. Click to return to the game',
+  'remote.notifyLowTimeTitle': 'You are running out of time',
+  'remote.notifyLowTimeBody': 'Less than 10 seconds left. Click to return to the game',
 
   'sidebar.flipBoard': 'Flip Board',
   'sidebar.turnToMove': '{side}\'s Turn',

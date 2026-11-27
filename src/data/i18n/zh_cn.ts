@@ -81,6 +81,10 @@ const zhCN = {
   'remote.notifyDrawOfferTitle': '对手提议和棋',
   'remote.notifyRematchRequestTitle': '对手请求再战一局',
   'remote.notifyRequestBody': '点击返回对局处理请求',
+  'remote.notifyOpponentResignedTitle': '对手已认输',
+  'remote.notifyOpponentResignedBody': '你赢了，点击返回对局查看结果',
+  'remote.notifyLowTimeTitle': '你的时间即将耗尽',
+  'remote.notifyLowTimeBody': '剩余不足 10 秒，点击返回对局',
 
   'sidebar.flipBoard': '翻转棋盘',
   'sidebar.turnToMove': '{side}执子',

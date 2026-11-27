@@ -35,6 +35,8 @@ interface Props {
   blackTimeSeconds?: number | null
   activeColor?: Color | null
   hasGameStarted?: boolean
+  /** 对局结束后棋钟已停：冒号不再闪烁，强制常亮 */
+  isGameOver?: boolean
   testId?: string
 }
 
@@ -44,6 +46,7 @@ const props = withDefaults(defineProps<Props>(), {
   blackTimeSeconds: null,
   activeColor: null,
   hasGameStarted: false,
+  isGameOver: false,
   testId: 'chess-clock',
 })
 
@@ -128,7 +131,7 @@ const formatWhiteTime = computed(() => {
   if (val === null || val === undefined || !props.hasGameStarted) {
     return formatTime(val)
   }
-  const isActive = props.activeColor === 'white'
+  const isActive = props.activeColor === 'white' && !props.isGameOver
   if (!isActive) {
     if (val <= 10) return formatTimeWithTenths(val)
     return formatTime(val)
@@ -142,7 +145,7 @@ const formatBlackTime = computed(() => {
   if (val === null || val === undefined || !props.hasGameStarted) {
     return formatTime(val)
   }
-  const isActive = props.activeColor === 'black'
+  const isActive = props.activeColor === 'black' && !props.isGameOver
   if (!isActive) {
     if (val <= 10) return formatTimeWithTenths(val)
     return formatTime(val)
