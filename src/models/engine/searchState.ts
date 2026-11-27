@@ -11,6 +11,8 @@ export let searchColor: Color = 'white'
 export let searchStyle: AIStyle = 'balanced'
 export let searchDifficulty: number = 3
 export let searchUseKbnkKnowledge: boolean = false
+/** 是否启用增强搜索与增强评估（见 DifficultyProfile.enhancedSearch） */
+export let searchEnhanced: boolean = false
 export let searchHash: number = 0
 export let searchCastlingRights: number = 0
 export let searchStartTime: number = 0
@@ -181,6 +183,7 @@ export function initSearchState(b: Board, color: Color, style: AIStyle, difficul
   searchStyle = style
   searchDifficulty = difficulty
   searchUseKbnkKnowledge = getDifficultyProfile(difficulty).useKbnkKnowledge
+  searchEnhanced = getDifficultyProfile(difficulty).enhancedSearch
   searchStartTime = performance.now()
   searchStopped = false
   searchNodes = 0

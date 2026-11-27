@@ -16,6 +16,7 @@ import {
   type RemoteMessage,
   type RoomConfigPayload,
 } from '../remote/types'
+import { notifyRemote, requestNotificationPermission } from '../remote/notifications'
 
 /** useGameState 暴露给远程会话的最小接口，避免两个模块互相 import */
 export interface RemoteGameBridge {
@@ -73,6 +74,7 @@ const handlePeerGone = (): void => {
   bridge?.setRemoteLinkKind(null)
   bridge?.setRemoteConnected(false)
   bridge?.handleRemoteOpponentLeft()
+  notifyRemote('opponent-left')
 
   if (active) {
     try {
@@ -146,6 +148,7 @@ const attachSession = (active: RoomSession): void => {
   send({ type: 'visibility', hidden: document.hidden })
   startHeartbeat()
   state.value = 'connected'
+  notifyRemote('connected')
 }
 
 const teardownSession = (): void => {
@@ -173,6 +176,8 @@ const createRoom = async (
   config: GameSetupConfig,
   hostColorChoice: 'white' | 'black' | 'random',
 ): Promise<void> => {
+  // 借用户点击的手势申请通知权限，供连接成功 / 断线 / 对手请求时提醒
+  requestNotificationPermission()
   teardownSession()
   bridge?.resetRemoteSession()
 
@@ -232,6 +237,8 @@ const joinRoomByCode = async (rawCode: string): Promise<boolean> => {
     return false
   }
 
+  // 借用户点击的手势申请通知权限，供连接成功 / 断线 / 对手请求时提醒
+  requestNotificationPermission()
   teardownSession()
   bridge?.resetRemoteSession()
 

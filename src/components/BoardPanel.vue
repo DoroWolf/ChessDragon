@@ -111,6 +111,10 @@
                   isDragging &&
                   dragStartSquare?.row === actualRow(displayRow - 1) &&
                   dragStartSquare?.col === actualCol(displayCol - 1),
+                'anim-hidden': isAnimationTarget(
+                  actualRow(displayRow - 1),
+                  actualCol(displayCol - 1),
+                ),
               }"
               :src="
                 getPieceImage(
@@ -157,6 +161,38 @@
             </div>
           </button>
         </template>
+        <div
+          v-if="movingPieces.length > 0 || capturedGhosts.length > 0"
+          class="move-animation-layer"
+          aria-hidden="true"
+        >
+          <div
+            v-for="ghost in capturedGhosts"
+            :key="`ghost-${ghost.id}`"
+            class="animation-square captured"
+            :style="squarePositionStyle(ghost.at)"
+          >
+            <img
+              class="piece"
+              draggable="false"
+              alt=""
+              :src="getPieceImage(ghost.piece, board, isDraw, hasResigned, timeoutWinner)"
+            />
+          </div>
+          <div
+            v-for="moving in movingPieces"
+            :key="`moving-${moving.id}`"
+            class="animation-square moving"
+            :style="movingPieceStyle(moving)"
+          >
+            <img
+              class="piece"
+              draggable="false"
+              alt=""
+              :src="getPieceImage(moving.piece, board, isDraw, hasResigned, timeoutWinner)"
+            />
+          </div>
+        </div>
         <div
           v-if="promotionPending"
           class="promotion-overlay"
@@ -235,59 +271,68 @@ import type { CSSProperties } from 'vue'
 import { boardMovePlaceable, boardWhite, boardGray, boardBlack } from '../assets/resourcePaths'
 import dragSvg from '../assets/icon/drag.svg?raw'
 
-const props = defineProps<{
-  board: Board
-  currentTurn: Color
-  selectedSquare: { row: number; col: number } | null
-  possibleMoves: { row: number; col: number }[]
-  /** 叠加在棋盘上的额外图片（教程金币等），与棋子一样按格子渲染 */
-  markers?: { row: number; col: number; image: string }[]
-  isDragging: boolean
-  dragStartSquare: { row: number; col: number } | null
-  hoverSquare: { row: number; col: number } | null
-  mousePos: { x: number; y: number }
-  isMouseDown: boolean
-  promotionPending: {
-    color: 'white' | 'black'
-    from: { row: number; col: number }
-    to: { row: number; col: number }
-  } | null
-  promotionStyle: CSSProperties | null
-  isDraw: boolean
-  hasResigned: Color | null
-  timeoutWinner: Color | null
-  coordinateLabelMode: 'off' | 'inside' | 'outside'
-  isFlipped: boolean
-  theme?: 'light' | 'dark'
-  premove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null
-  lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null
-  canPremove?: boolean
-  isChess960?: boolean
-  getOverlayTexture: (
-    board: Board,
-    selectedSquare: { row: number; col: number } | null,
-    possibleMoves: { row: number; col: number }[],
-    isDragging: boolean,
-    hoverSquare: { row: number; col: number } | null,
-    row: number,
-    col: number,
-    premove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
-    lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
-    canPremove?: boolean,
-    isChess960?: boolean,
-  ) => string | null
-  getPieceImage: (
-    piece: Piece,
-    board: Board,
-    isDraw: boolean,
-    hasResigned: Color | null,
-    timeoutWinner: Color | null,
-  ) => string
-  getSquareLabel: (row: number, col: number) => string
-  isWhiteSquare: (row: number, col: number) => boolean
-  /** 受控的棋盘像素尺寸；未传入时由组件内部自行管理（默认 80vmin） */
-  boardSize?: number | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    board: Board
+    currentTurn: Color
+    selectedSquare: { row: number; col: number } | null
+    possibleMoves: { row: number; col: number }[]
+    /** 叠加在棋盘上的额外图片（教程金币等），与棋子一样按格子渲染 */
+    markers?: { row: number; col: number; image: string }[]
+    isDragging: boolean
+    dragStartSquare: { row: number; col: number } | null
+    hoverSquare: { row: number; col: number } | null
+    mousePos: { x: number; y: number }
+    isMouseDown: boolean
+    promotionPending: {
+      color: 'white' | 'black'
+      from: { row: number; col: number }
+      to: { row: number; col: number }
+    } | null
+    promotionStyle: CSSProperties | null
+    isDraw: boolean
+    hasResigned: Color | null
+    timeoutWinner: Color | null
+    coordinateLabelMode: 'off' | 'inside' | 'outside'
+    isFlipped: boolean
+    theme?: 'light' | 'dark'
+    premove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null
+    lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null
+    canPremove?: boolean
+    isChess960?: boolean
+    getOverlayTexture: (
+      board: Board,
+      selectedSquare: { row: number; col: number } | null,
+      possibleMoves: { row: number; col: number }[],
+      isDragging: boolean,
+      hoverSquare: { row: number; col: number } | null,
+      row: number,
+      col: number,
+      premove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
+      lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
+      canPremove?: boolean,
+      isChess960?: boolean,
+    ) => string | null
+    getPieceImage: (
+      piece: Piece,
+      board: Board,
+      isDraw: boolean,
+      hasResigned: Color | null,
+      timeoutWinner: Color | null,
+    ) => string
+    getSquareLabel: (row: number, col: number) => string
+    isWhiteSquare: (row: number, col: number) => boolean
+    /** 受控的棋盘像素尺寸；未传入时由组件内部自行管理（默认 80vmin） */
+    boardSize?: number | null
+    /** 是否为棋子移动播放动画（默认开启；拖拽落子不播放） */
+    animateMoves?: boolean
+  }>(),
+  {
+    // 注意：未传入的 boolean prop 会被 Vue 转换为 false，因此必须显式给出默认值
+    animateMoves: true,
+    // 保持其余可选 boolean prop 原有的行为（未传入时为 false）
+  },
+)
 
 const emit = defineEmits<{
   (e: 'update:pieceScale', value: number): void
@@ -364,6 +409,176 @@ const shouldMirrorMoveableOverlay = (row: number, col: number): boolean => {
 
   return piece.color === topColor
 }
+
+type Square = { row: number; col: number }
+interface MovingPiece {
+  id: number
+  piece: Piece
+  from: Square
+  to: Square
+}
+interface CapturedGhost {
+  id: number
+  piece: Piece
+  at: Square
+}
+
+const MOVE_ANIMATION_MS = 200
+const movingPieces = ref<MovingPiece[]>([])
+const capturedGhosts = ref<CapturedGhost[]>([])
+let animationSeq = 0
+let animationTimer: number | null = null
+
+const copyBoardPieces = (board: Board): (Piece | null)[] => {
+  const pieces: (Piece | null)[] = []
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const piece = board[row]?.[col]
+      pieces.push(piece ? { ...piece } : null)
+    }
+  }
+  return pieces
+}
+
+const pieceKey = (piece: Piece | null | undefined): string =>
+  piece ? `${piece.color}:${piece.type}` : ''
+
+let previousPieces = copyBoardPieces(props.board)
+let observedDragFrom: Square | null = null
+
+const clearMoveAnimation = () => {
+  if (animationTimer !== null) {
+    window.clearTimeout(animationTimer)
+    animationTimer = null
+  }
+  if (movingPieces.value.length > 0) movingPieces.value = []
+  if (capturedGhosts.value.length > 0) capturedGhosts.value = []
+}
+
+type DetectedMove = Omit<MovingPiece, 'id'>
+type DetectedCapture = Omit<CapturedGhost, 'id'>
+
+const detectMoves = (
+  before: (Piece | null)[],
+  after: Board,
+): { moves: DetectedMove[]; captures: DetectedCapture[] } | null => {
+  const vanished: { square: Square; piece: Piece }[] = []
+  const appeared: { square: Square; piece: Piece }[] = []
+
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const oldPiece = before[row * 8 + col] ?? null
+      const newPiece = after[row]?.[col] ?? null
+      if (pieceKey(oldPiece) === pieceKey(newPiece)) continue
+      if (oldPiece) vanished.push({ square: { row, col }, piece: oldPiece })
+      if (newPiece) appeared.push({ square: { row, col }, piece: newPiece })
+    }
+  }
+
+  // 大范围变化（新对局、载入局面等）不播放动画
+  if (appeared.length === 0 || vanished.length === 0) return null
+  if (appeared.length > 4 || vanished.length > 6) return null
+
+  const used = new Set<number>()
+  const distance = (a: Square, b: Square) =>
+    Math.max(Math.abs(a.row - b.row), Math.abs(a.col - b.col))
+  const findSource = (target: { square: Square; piece: Piece }, sameType: boolean): number => {
+    let best = -1
+    for (let i = 0; i < vanished.length; i++) {
+      const candidate = vanished[i]!
+      if (used.has(i) || candidate.piece.color !== target.piece.color) continue
+      const expectedType = sameType ? target.piece.type : 'pawn'
+      if (candidate.piece.type !== expectedType) continue
+      if (
+        best === -1 ||
+        distance(candidate.square, target.square) < distance(vanished[best]!.square, target.square)
+      ) {
+        best = i
+      }
+    }
+    return best
+  }
+
+  const moves: DetectedMove[] = []
+  for (const target of appeared) {
+    let source = findSource(target, true)
+    // 升变：新出现的棋子来自同色的兵
+    if (source === -1 && target.piece.type !== 'pawn') source = findSource(target, false)
+    if (source === -1) continue
+    used.add(source)
+    const from = vanished[source]!.square
+    if (from.row === target.square.row && from.col === target.square.col) continue
+    moves.push({ piece: target.piece, from, to: target.square })
+  }
+
+  if (moves.length === 0) return null
+
+  // 未被匹配的消失棋子即被吃掉的棋子：动画期间仍留在原格，棋子落下时才消失
+  const captures = vanished
+    .filter((_, index) => !used.has(index))
+    .map((entry) => ({ piece: entry.piece, at: entry.square }))
+
+  return { moves, captures }
+}
+
+const startMoveAnimation = (moves: DetectedMove[], captures: DetectedCapture[]) => {
+  clearMoveAnimation()
+  movingPieces.value = moves.map((move) => ({ ...move, id: ++animationSeq }))
+  capturedGhosts.value = captures.map((capture) => ({ ...capture, id: ++animationSeq }))
+  animationTimer = window.setTimeout(() => {
+    animationTimer = null
+    movingPieces.value = []
+    capturedGhosts.value = []
+  }, MOVE_ANIMATION_MS + 20)
+}
+
+watch(
+  () => [props.board, props.isDragging, props.dragStartSquare] as const,
+  ([board, dragging, dragStart]) => {
+    const dragFrom = observedDragFrom
+    observedDragFrom = dragging && dragStart ? { row: dragStart.row, col: dragStart.col } : null
+
+    const before = previousPieces
+    const changed = board.some((rank, row) =>
+      rank.some((piece, col) => pieceKey(piece) !== pieceKey(before[row * 8 + col])),
+    )
+    if (!changed) return
+    previousPieces = copyBoardPieces(board)
+
+    const detected = props.animateMoves ? detectMoves(before, board) : null
+
+    // 刚刚通过拖拽放下的棋子已经在目标格上，不再播放动画（王车易位中的车仍会移动）
+    const moves =
+      detected?.moves.filter(
+        (move) => !dragFrom || move.from.row !== dragFrom.row || move.from.col !== dragFrom.col,
+      ) ?? []
+
+    if (!detected || moves.length === 0) {
+      clearMoveAnimation()
+      return
+    }
+    startMoveAnimation(moves, detected.captures)
+  },
+  { deep: true },
+)
+
+const isAnimationTarget = (row: number, col: number): boolean =>
+  movingPieces.value.some((move) => move.to.row === row && move.to.col === col)
+
+const displayIndex = (index: number): number => (props.isFlipped ? 7 - index : index)
+
+const squarePositionStyle = (square: Square): CSSProperties => ({
+  left: `${displayIndex(square.col) * 12.5}%`,
+  top: `${displayIndex(square.row) * 12.5}%`,
+})
+
+const movingPieceStyle = (move: MovingPiece): CSSProperties => ({
+  ...squarePositionStyle(move.to),
+  '--move-dx': `${(displayIndex(move.from.col) - displayIndex(move.to.col)) * 100}%`,
+  '--move-dy': `${(displayIndex(move.from.row) - displayIndex(move.to.row)) * 100}%`,
+  animationDuration: `${MOVE_ANIMATION_MS}ms`,
+})
+
 const pieceScale = ref(1.5)
 const boardGridRef = ref<HTMLElement | null>(null)
 const boardFrameRef = ref<HTMLElement | null>(null)
@@ -441,6 +656,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearMoveAnimation()
   if (boardResizeObserver) {
     boardResizeObserver.disconnect()
   }
@@ -596,6 +812,50 @@ watch(pieceScale, (val) => {
 
 .piece.dragging-hidden {
   opacity: 0;
+}
+
+/* 动画期间目标格上的棋子先隐藏，由动画层中的棋子代替显示 */
+.piece.anim-hidden {
+  visibility: hidden;
+}
+
+.move-animation-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.animation-square {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  pointer-events: none;
+}
+
+.animation-square .piece {
+  pointer-events: none;
+}
+
+.animation-square.captured {
+  z-index: 0;
+  opacity: 0.45;
+}
+
+.animation-square.moving {
+  z-index: 2;
+  animation-name: piece-move;
+  animation-timing-function: cubic-bezier(0.25, 0.8, 0.35, 1);
+  animation-fill-mode: both;
+}
+
+@keyframes piece-move {
+  from {
+    transform: translate(var(--move-dx), var(--move-dy));
+  }
+  to {
+    transform: translate(0, 0);
+  }
 }
 
 /* 额外图层（教程金币等）：居中显示在格子上，位于棋子之下 */

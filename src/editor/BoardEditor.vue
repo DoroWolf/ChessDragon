@@ -54,6 +54,7 @@
           :last-move="null"
           :can-premove="false"
           :is-chess960="false"
+          :animate-moves="false"
           :get-overlay-texture="getEditorOverlayTexture"
           :get-piece-image="getEditorPieceImage"
           :get-square-label="getSquareLabel"

@@ -27,6 +27,7 @@ import type {
   RoomConfigPayload,
 } from '../remote/types'
 import { PROTOCOL_VERSION } from '../remote/types'
+import { notifyRemote } from '../remote/notifications'
 import AIWorker from '../workers/ai-worker?worker'
 import { useI18n } from './useI18n'
 import {
@@ -1779,6 +1780,7 @@ export function useGameState(
         break
       case 'undo-request':
         pendingUndoRequest.value = true
+        notifyRemote('undo-request')
         break
       case 'undo-response':
         if (outgoingRequest.value !== 'undo') break
@@ -1793,6 +1795,7 @@ export function useGameState(
         break
       case 'draw-offer':
         pendingDrawOffer.value = true
+        notifyRemote('draw-offer')
         break
       case 'draw-response':
         if (outgoingRequest.value !== 'draw') break
@@ -1811,6 +1814,7 @@ export function useGameState(
         break
       case 'rematch-request':
         pendingRematchRequest.value = true
+        notifyRemote('rematch-request')
         break
       case 'rematch-response':
         if (outgoingRequest.value !== 'rematch') break

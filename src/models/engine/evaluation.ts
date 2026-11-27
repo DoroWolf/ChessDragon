@@ -6,8 +6,10 @@ import {
   searchStyle,
   searchUseKbnkKnowledge,
   searchCastlingRights,
+  searchEnhanced,
   trackedMaterial,
 } from './searchState'
+import { evaluateEnhanced } from './enhancedEvaluation'
 import { evaluateKBNK, KBNK_MATERIAL } from './endgameKnowledge'
 import { getSyzygyStore, wdlToScore } from './syzygy/store'
 
@@ -24,23 +26,27 @@ export function evaluateBoardInternal(
   }
 
   let score = 0
-  const endgame = isEndgameFast(trackedMaterial)
-  const pstKingIdx = endgame ? PST_KING_ENDGAME : PIECE_TYPE_INDEX['king']!
+  if (searchEnhanced) {
+    score = evaluateEnhanced(b, perspective)
+  } else {
+    const endgame = isEndgameFast(trackedMaterial)
+    const pstKingIdx = endgame ? PST_KING_ENDGAME : PIECE_TYPE_INDEX['king']!
 
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const piece = b[row]![col]
-      if (!piece) continue
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const piece = b[row]![col]
+        if (!piece) continue
 
-      const sign = piece.color === perspective ? 1 : -1
-      const ptIdx = PIECE_TYPE_INDEX[piece.type]!
-      const cIdx = COLOR_INDEX[piece.color]!
+        const sign = piece.color === perspective ? 1 : -1
+        const ptIdx = PIECE_TYPE_INDEX[piece.type]!
+        const cIdx = COLOR_INDEX[piece.color]!
 
-      const baseValue = PIECE_VALUE_ARRAY[ptIdx]!
-      const pstIdx = piece.type === 'king' ? pstKingIdx : ptIdx
-      const posValue = PST_BY_COLOR[pstIdx]![cIdx]![row]![col]!
+        const baseValue = PIECE_VALUE_ARRAY[ptIdx]!
+        const pstIdx = piece.type === 'king' ? pstKingIdx : ptIdx
+        const posValue = PST_BY_COLOR[pstIdx]![cIdx]![row]![col]!
 
-      score += sign * (baseValue + posValue)
+        score += sign * (baseValue + posValue)
+      }
     }
   }
 

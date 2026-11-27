@@ -6,6 +6,7 @@ import { makeMove, unmakeMove } from './boardChange'
 import { generateLegalMoves, } from './moveGeneration'
 import { killerMoves, historyTable } from './killerHistory'
 import { iterativeDeepening } from './iterativeDeepening'
+import { iterativeDeepeningEnhanced } from './enhancedSearch'
 import { findKing, initSearchState, searchHash, searchCastlingRights } from './searchState'
 import {
   board,
@@ -117,12 +118,11 @@ export async function searchPosition(
 
   setTTEnabled(!blunderThisMove)
 
-  const result = iterativeDeepening(
-    epTarget,
-    lastMove,
-    effectiveMaxDepth,
-    blunderThisMove ? null : tablebaseMoveHint,
-  )
+  const moveHint = blunderThisMove ? null : tablebaseMoveHint
+  const result =
+    profile.enhancedSearch && !blunderThisMove
+      ? iterativeDeepeningEnhanced(epTarget, lastMove, effectiveMaxDepth, moveHint, positionHistory)
+      : iterativeDeepening(epTarget, lastMove, effectiveMaxDepth, moveHint)
 
   if (!result) return moves[0]!
 

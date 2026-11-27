@@ -75,6 +75,15 @@ const en: Record<MessageKey, string> = {
   'remote.waitingRematch': 'Rematch requested. Waiting for your opponent…',
   'remote.accept': 'Accept',
   'remote.decline': 'Decline',
+  'remote.notifyConnectedTitle': 'Remote game connected',
+  'remote.notifyConnectedBody': 'Your opponent has joined the room. The game is ready',
+  'remote.notifyOpponentLeftTitle': 'Opponent disconnected',
+  'remote.notifyOpponentLeftBody':
+    'The remote game cannot continue. You may return home and start again',
+  'remote.notifyUndoRequestTitle': 'Opponent requests an undo',
+  'remote.notifyDrawOfferTitle': 'Opponent offers a draw',
+  'remote.notifyRematchRequestTitle': 'Opponent wants a rematch',
+  'remote.notifyRequestBody': 'Click to return to the game and respond',
 
   'sidebar.flipBoard': 'Flip Board',
   'sidebar.turnToMove': '{side}\'s Turn',

@@ -48,5 +48,6 @@ export function recordHistory(
   if (!piece) return
   const ci = COLOR_INDEX[piece.color]!
   const histRow = historyTable[ci]![move.fromRow]![move.fromCol]![move.toRow]!
-  histRow[move.toCol]! += depthBonus
+  // 设置上限，避免长时间搜索后历史分超过杀手走法 / 吃子走法的排序分
+  histRow[move.toCol] = Math.min(histRow[move.toCol]! + depthBonus, 700000)
 }
