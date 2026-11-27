@@ -73,7 +73,7 @@ const NOTIFICATION_COPY: Record<RemoteNotificationKind, NotificationCopy> = {
 /** lib.dom 尚未收录 renotify，这里补充类型 */
 type ExtendedNotificationOptions = NotificationOptions & { renotify?: boolean }
 
-const ICON_URL = `${import.meta.env.BASE_URL}logo.png`
+const ICON_URL = `${import.meta.env.BASE_URL}notice_icon.png`
 
 /** 当前仍显示的通知；玩家回到页面后统一关闭，避免残留 */
 const activeNotifications = new Set<Notification>()
