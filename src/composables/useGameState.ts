@@ -74,7 +74,16 @@ export function useGameState(
   const isClockEnabled = ref(true)
   const lastSetupConfig = ref<GameSetupConfig | null>(null)
   const isChess960 = computed(() => lastSetupConfig.value?.boardMode === 'chess960')
-
+  const pgnVariant = computed<'Chess960' | 'Custom' | null>(() => {
+    const mode = lastSetupConfig.value?.boardMode
+    if (mode === 'chess960') return 'Chess960'
+    if (mode === 'custom') return 'Custom'
+    return null
+  })
+  const pgnStartFen = computed(() =>
+    pgnVariant.value ? (lastSetupConfig.value?.fen ?? '') : '',
+  )
+  
   const board = ref<Board>(createInitialBoard())
   const currentTurn = ref<Color>('white')
   const selectedSquare = ref<{ row: number; col: number } | null>(null)
