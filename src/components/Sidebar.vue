@@ -285,6 +285,9 @@ const movePairs = computed<MovePair[]>(() => {
   return pairs
 })
 
+const escapePgnTagValue = (value: string): string =>
+  value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
 const pgnText = computed(() => {
   const moves = movePairs.value
     .map((pair) => {
@@ -297,7 +300,15 @@ const pgnText = computed(() => {
 
   if (!moves) return ''
 
-  return props.gameResult ? `${moves} ${props.gameResult}` : moves
+  const movetext = props.gameResult ? `${moves} ${props.gameResult}` : moves
+  if (!props.pgnVariant || !props.pgnStartFen) return movetext
+
+  const tags = [
+    `[Variant "${props.pgnVariant}"]`,
+    '[SetUp "1"]',
+    `[FEN "${escapePgnTagValue(props.pgnStartFen)}"]`,
+  ].join('\n')
+  return `${tags}\n\n${movetext}`
 })
 
 const copyPGN = async () => {
