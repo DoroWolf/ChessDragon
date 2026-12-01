@@ -237,6 +237,8 @@ const {
   gameEndReason,
   gameResult,
   isGameOver,
+  pgnStartFen,
+  pgnVariant,
   possibleMoves,
   promotionPending,
   promotionStyle,

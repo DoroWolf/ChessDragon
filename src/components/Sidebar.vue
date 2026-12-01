@@ -168,6 +168,8 @@ interface Props {
   dialogueKey?: number
   theme?: 'light' | 'dark'
   gameResult?: string
+  pgnVariant?: string | null
+  pgnStartFen?: string
   isRemote?: boolean
   roomCode?: string
   remoteState?: RemoteConnectionState

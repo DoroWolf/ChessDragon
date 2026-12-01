@@ -2248,6 +2248,8 @@ export function useGameState(
     playerColor,
     isClockEnabled,
     isChess960,
+    pgnStartFen,
+    pgnVariant,
     gameMode,
     isAIThinking,
     premove,
