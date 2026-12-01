@@ -605,6 +605,15 @@ const squareToNotation = (row: number, col: number): string => {
   return `${file}${rank}`
 }
 
+const SAN_PIECE_LETTERS: Record<PieceType, string> = {
+  pawn: 'P',
+  rook: 'R',
+  knight: 'N',
+  bishop: 'B',
+  queen: 'Q',
+  king: 'K',
+}
+
 /**
  * 生成走棋的代数记法（增强版，支持消歧和将棋标记）
  * @param board 当前棋盘
@@ -652,14 +661,14 @@ export const generateMoveNotation = (
     }
     notation += toSquare
     if (promotion) {
-      notation += `=${promotion.charAt(0).toUpperCase()}`
+      notation += `=${SAN_PIECE_LETTERS[promotion]}`
     }
     const suffix = checkStatus === 'checkmate' ? '#' : checkStatus === 'check' ? '+' : ''
     notation += suffix
     return notation
   }
 
-  let notation = piece.type.charAt(0).toUpperCase()
+  let notation = SAN_PIECE_LETTERS[piece.type]
 
   const disambiguationSuffix = calculateDisambiguation(board, piece, toRow, toCol, fromRow, fromCol)
   notation += disambiguationSuffix
@@ -671,7 +680,7 @@ export const generateMoveNotation = (
   notation += toSquare
 
   if (promotion) {
-    notation += `=${promotion.charAt(0).toUpperCase()}`
+    notation += `=${SAN_PIECE_LETTERS[promotion]}`
   }
 
   const suffix = checkStatus === 'checkmate' ? '#' : checkStatus === 'check' ? '+' : ''
