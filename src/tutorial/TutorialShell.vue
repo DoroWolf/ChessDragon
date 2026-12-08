@@ -64,7 +64,7 @@ import { useI18n } from '../composables/useI18n'
 import { useSettings } from '../composables/useSettings'
 import { EDITOR_PAGE, toolPageUrl } from '../data/toolPages'
 import githubSvg from '../assets/icon/github.svg?raw'
-import tutorialSvg from '../assets/icon/openedBook.svg?raw'
+import tutorialSvg from '../assets/icon/opened_book.svg?raw'
 import settingSvg from '../assets/icon/setting.svg?raw'
 import editorSvg from '../assets/icon/custom.svg?raw'
 

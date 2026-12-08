@@ -128,19 +128,15 @@ export function useGameState(
   let lowTimePlayedWhite = false
   let lowTimePlayedBlack = false
 
-  // ---- 游戏终止标记 ----
   const isAgreedDraw = ref(false)
   const hasResigned = ref<Color | null>(null)
 
-  // ---- 升变状态 ----
-  // prevBoard 保存「弹出升变选择器之前」的棋盘快照。
-  // 选择器出现时，兵已（临时）移动到升变格；取消升变时据此还原：
-  // 兵回到原位，若为斜走吃子则被吃的子也一并恢复。
   const promotionPending = ref<null | {
     from: { row: number; col: number }
     to: { row: number; col: number }
     color: Color
     prevBoard: Board
+    premove?: boolean
   }>(null)
   const promotionStyle = ref<CSSProperties>({})
 
@@ -208,6 +204,8 @@ export function useGameState(
   const premove = ref<{
     from: { row: number; col: number }
     to: { row: number; col: number }
+    /** 预设升变时玩家选择的棋子；等己方回合到来才真正执行升变 */
+    promotion?: PieceType
   } | null>(null)
 
   // 辅助函数
@@ -230,33 +228,35 @@ export function useGameState(
   }
 
   const triggerGameStateAudio = (isCapture: boolean, nextTurn: Color, nextBoard: Board) => {
-    if (isCheckmate(nextBoard, nextTurn)) {
-      playSound(nextTurn === playerColor.value ? 'defeat' : 'victory')
-      return
-    }
+    const isMated = isCheckmate(nextBoard, nextTurn)
 
     const checkDraw =
-      isStalemate(nextBoard, nextTurn, {
+      !isMated &&
+      (isStalemate(nextBoard, nextTurn, {
         lastMove: lastMove.value,
         enPassantTarget: getEnPassantTarget(lastMove.value),
       }) ||
-      hasInsufficientMaterial(nextBoard) ||
-      halfmoveClock.value >= 150 ||
-      positionHistory.value.filter(
-        (key) => key === getPositionKey(nextBoard, nextTurn, lastMove.value),
-      ).length >= 5
+        hasInsufficientMaterial(nextBoard) ||
+        halfmoveClock.value >= 150 ||
+        positionHistory.value.filter(
+          (key) => key === getPositionKey(nextBoard, nextTurn, lastMove.value),
+        ).length >= 5)
 
     if (checkDraw) {
       playSound('draw')
       return
     }
 
-    if (isKingInCheck(nextBoard, nextTurn)) {
-      playSound('check')
+    playSound(isCapture ? 'capture' : 'move')
+
+    if (isMated) {
+      playSound(nextTurn === playerColor.value ? 'defeat' : 'victory')
       return
     }
 
-    playSound(isCapture ? 'capture' : 'move')
+    if (isKingInCheck(nextBoard, nextTurn)) {
+      playSound('check')
+    }
   }
 
   // 棋钟逻辑
@@ -571,8 +571,7 @@ export function useGameState(
       !showSetup.value &&
       !isGameOver.value &&
       !promotionPending.value &&
-      isAITurn.value &&
-      gameMode.value === 'ai',
+      (isAITurn.value || (isRemote.value && remoteConnected.value && !isRemoteMyTurn.value)),
   )
 
   const possibleMoves = computed<Move[]>(() => {
@@ -764,6 +763,30 @@ export function useGameState(
     }
   }
 
+  const commitPremove = (
+    from: { row: number; col: number },
+    to: { row: number; col: number },
+  ): void => {
+    const piece = board.value[from.row]?.[from.col] ?? null
+    if (!piece) return
+
+    if (piece.type === 'pawn' && (to.row === 0 || to.row === 7)) {
+      promotionPending.value = {
+        from: { row: from.row, col: from.col },
+        to: { row: to.row, col: to.col },
+        color: piece.color,
+        prevBoard: board.value,
+        premove: true,
+      }
+      computePromotionStyle(to.row, to.col)
+      selectedSquare.value = null
+      return
+    }
+
+    premove.value = { from, to }
+    selectedSquare.value = null
+  }
+
   const tryExecutePremove = () => {
     validatePremoveState()
 
@@ -803,8 +826,18 @@ export function useGameState(
       (targetPiece !== null || matchingMove.special === 'enPassant')
 
     if (isPawnMove && (to.row === 0 || to.row === 7)) {
+      const promotion = premove.value.promotion
       premove.value = null
-      selectedSquare.value = { row: from.row, col: from.col }
+      if (promotion) {
+        executePromotion(
+          board.value,
+          { row: from.row, col: from.col },
+          { row: to.row, col: to.col },
+          promotion,
+        )
+      } else {
+        selectedSquare.value = { row: from.row, col: from.col }
+      }
       return
     }
 
@@ -815,18 +848,13 @@ export function useGameState(
   }
 
   const handleSquareClick = (row: number, col: number): void => {
-    // ---- Premove 模式：在 AI 回合时预设走法 ----
     if (canPremove.value) {
       const targetPiece = board.value[row]?.[col] ?? null
       const selected = selectedSquare.value
       const selectedPiece = selected ? (board.value[selected.row]?.[selected.col] ?? null) : null
 
       if (selected && selectedPiece && canPremoveTo(row, col)) {
-        premove.value = {
-          from: { row: selected.row, col: selected.col },
-          to: { row, col },
-        }
-        selectedSquare.value = null
+        commitPremove({ row: selected.row, col: selected.col }, { row, col })
         return
       }
 
@@ -856,9 +884,6 @@ export function useGameState(
       const isCapture =
         move.special !== 'castle' && (targetPiece !== null || move.special === 'enPassant')
 
-      // ---- 兵升变：先把兵临时移动到升变格，再弹出选择器 ----
-      // 这样选择器出现时兵已在底线上；斜走吃子时被吃的子也会随之消失。
-      // 若取消升变，则按 prevBoard 原路还原。
       if (isPawnMove && (row === 0 || row === 7)) {
         const prevBoard = board.value
         const tentativeBoard = cloneBoard(board.value)
@@ -877,13 +902,11 @@ export function useGameState(
         return
       }
 
-      // 清除 premove（如果玩家手动走棋）
       premove.value = null
 
       const nextBoard = cloneBoard(board.value)
       executeMove(nextBoard, move, { row: selected.row, col: selected.col }, isPawnMove, isCapture)
     } else {
-      // ---- 选中/取消选中 ----
       if (targetPiece && targetPiece.color === currentTurn.value && !isAITurn.value) {
         selectedSquare.value = { row, col }
       } else {
@@ -892,13 +915,15 @@ export function useGameState(
     }
   }
 
-  // ---- 升变 ----
   const cancelPromotion = () => {
     const pending = promotionPending.value
     if (pending) {
-      // 撤销临时移动：兵原路返回，斜走吃子时被吃的子也随快照一起恢复
-      board.value = pending.prevBoard
-      selectedSquare.value = pending.from
+      if (pending.premove) {
+        selectedSquare.value = pending.from
+      } else {
+        board.value = pending.prevBoard
+        selectedSquare.value = pending.from
+      }
     }
     promotionPending.value = null
     promotionStyle.value = {}
@@ -928,31 +953,55 @@ export function useGameState(
     }
   })
 
-  // 对局结束时（认输 / 超时 / 和棋等），强制取消可能残留的升变选择，
-  // 避免棋盘停留在未确认的临时走子局面上。（超时路径已同步处理，此处为兜底。）
+  const isPremovePromotionPlayable = (pending: {
+    from: { row: number; col: number }
+    to: { row: number; col: number }
+  }): boolean => {
+    const piece = board.value[pending.from.row]?.[pending.from.col] ?? null
+    if (!piece || piece.type !== 'pawn' || piece.color !== playerColor.value) return false
+
+    const enPassantTarget = getEnPassantTarget(lastMove.value)
+    const legalMoves = getLegalMoves(board.value, pending.from.row, pending.from.col, {
+      lastMove: lastMove.value,
+      enPassantTarget,
+    })
+    return legalMoves.some((move) => move.row === pending.to.row && move.col === pending.to.col)
+  }
+
   watch(isGameOver, (over) => {
-    if (over && promotionPending.value) {
+    if (!over) return
+    premove.value = null
+    if (promotionPending.value) {
       cancelPromotion()
       selectedSquare.value = null
     }
   })
 
-  const applyPromotion = (newType: string, origin: 'local' | 'remote' = 'local') => {
-    if (!promotionPending.value) return
-    // 以升变选择器弹出前的棋盘为基准计算（此时 board.value 可能已被临时改动）
-    const { from, to, prevBoard } = promotionPending.value
-    const selectedPiece = prevBoard[from.row]?.[from.col] ?? null
-    if (!selectedPiece) {
-      cancelPromotion()
-      return
-    }
+  watch(currentTurn, (turn) => {
+    const pending = promotionPending.value
+    if (!pending?.premove || turn !== playerColor.value) return
+    if (isPremovePromotionPlayable(pending)) return
 
-    const targetPiece = prevBoard[to.row]?.[to.col] ?? null
+    cancelPromotion()
+    selectedSquare.value = null
+  })
+
+  const executePromotion = (
+    baseBoard: Board,
+    from: { row: number; col: number },
+    to: { row: number; col: number },
+    newType: PieceType,
+    origin: 'local' | 'remote' = 'local',
+  ) => {
+    const selectedPiece = baseBoard[from.row]?.[from.col] ?? null
+    if (!selectedPiece) return
+
+    const targetPiece = baseBoard[to.row]?.[to.col] ?? null
     const isCapture = targetPiece !== null
 
-    const nextBoard = cloneBoard(prevBoard)
+    const nextBoard = cloneBoard(baseBoard)
     nextBoard[to.row]![to.col] = {
-      type: newType as Piece['type'],
+      type: newType,
       color: selectedPiece.color,
       hasMoved: true,
     }
@@ -968,19 +1017,19 @@ export function useGameState(
     }
 
     const notation = generateMoveNotation(
-      prevBoard,
+      baseBoard,
       from.row,
       from.col,
       to.row,
       to.col,
       undefined,
-      newType as Piece['type'],
+      newType,
       checkStatus,
     )
     moveHistory.value.push(notation)
     pushBoardHistory(
       selectedPiece.color,
-      prevBoard,
+      baseBoard,
       buildUciMoveString({
         fromRow: from.row,
         fromCol: from.col,
@@ -994,8 +1043,6 @@ export function useGameState(
     lastMove.value = { from: { row: from.row, col: from.col }, to: { row: to.row, col: to.col } }
     halfmoveClock.value = 0
     positionHistory.value.push(getPositionKey(nextBoard, nextTurn, lastMove.value))
-    promotionPending.value = null
-    promotionStyle.value = {}
     selectedSquare.value = null
     currentTurn.value = nextTurn
 
@@ -1004,16 +1051,38 @@ export function useGameState(
 
     if (origin === 'local') {
       clearPendingRequestsOnMove()
-      broadcastLocalMove(
-        { row: from.row, col: from.col },
-        { row: to.row, col: to.col },
-        newType as PieceType,
-      )
+      broadcastLocalMove({ row: from.row, col: from.col }, { row: to.row, col: to.col }, newType)
     }
 
     void nextTick(() => {
       checkAndTriggerAI()
     })
+  }
+
+  const applyPromotion = (newType: string, origin: 'local' | 'remote' = 'local') => {
+    if (!promotionPending.value) return
+    const { from, to, prevBoard, premove: isPremove } = promotionPending.value
+    if (!isPremove && !prevBoard[from.row]?.[from.col]) {
+      cancelPromotion()
+      return
+    }
+    promotionPending.value = null
+    promotionStyle.value = {}
+
+    if (isPremove) {
+      if (!isPremovePromotionPlayable({ from, to })) {
+        selectedSquare.value = null
+        return
+      }
+      premove.value = { from, to, promotion: newType as PieceType }
+      selectedSquare.value = null
+      if (canInteract.value) {
+        tryExecutePremove()
+      }
+      return
+    }
+
+    executePromotion(prevBoard, from, to, newType as PieceType, origin)
   }
 
   const handleMouseDown = (row: number, col: number, event: MouseEvent) => {
@@ -1115,10 +1184,7 @@ export function useGameState(
 
       if (canPremove.value) {
         if (canPremoveTo(to.row, to.col)) {
-          premove.value = {
-            from: { row: from.row, col: from.col },
-            to: { row: to.row, col: to.col },
-          }
+          commitPremove(from, to)
         } else {
           premove.value = null
         }
@@ -1239,10 +1305,7 @@ export function useGameState(
 
       if (canPremove.value) {
         if (canPremoveTo(to.row, to.col)) {
-          premove.value = {
-            from: { row: from.row, col: from.col },
-            to: { row: to.row, col: to.col },
-          }
+          commitPremove(from, to)
         } else {
           premove.value = null
         }
@@ -1600,6 +1663,7 @@ export function useGameState(
 
   const handleRemoteOpponentLeft = () => {
     remoteConnected.value = false
+    premove.value = null
     stopClock()
   }
 
@@ -1777,6 +1841,7 @@ export function useGameState(
     boardHistory.value = []
     positionHistory.value = [getPositionKey(board.value, currentTurn.value, lastMove.value)]
     selectedSquare.value = null
+    premove.value = null
     promotionPending.value = null
     promotionStyle.value = {}
     applyRemoteClock(snapshot.clock)
@@ -1795,8 +1860,12 @@ export function useGameState(
       }
       case 'move':
         applyRemoteMove(message.from, message.to, message.promotion, message.positionKey)
-        // 客方直接采用房主走子后权威的棋钟数值，减少漂移
         if (isRemoteGuest.value) applyRemoteClock(message.clock)
+        if (isRemoteMyTurn.value && !isGameOver.value) {
+          void nextTick(() => {
+            tryExecutePremove()
+          })
+        }
         break
       case 'clock':
         if (isRemoteGuest.value) applyRemoteClock(message.clock)

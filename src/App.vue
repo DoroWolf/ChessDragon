@@ -174,7 +174,7 @@ import { consumeQuickPlay } from './data/quickPlay'
 import { EDITOR_PAGE, TUTORIAL_PAGE, openToolTab } from './data/toolPages'
 import settingSvg from './assets/icon/setting.svg?raw'
 import githubSvg from './assets/icon/github.svg?raw'
-import tutorialSvg from './assets/icon/openedBook.svg?raw'
+import tutorialSvg from './assets/icon/opened_book.svg?raw'
 import iconCustomSvg from './assets/icon/custom.svg?raw'
 
 const { isSoundEnabled, coordinateLabelMode, theme } = useSettings()

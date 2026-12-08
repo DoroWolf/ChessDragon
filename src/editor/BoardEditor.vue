@@ -233,7 +233,7 @@ import {
 } from '../data/toolPages'
 import { boardMoveHighlighted, pieceImg } from '../assets/resourcePaths'
 import { copyText } from '../remote/roomCode'
-import tutorialSvg from '../assets/icon/openedBook.svg?raw'
+import tutorialSvg from '../assets/icon/opened_book.svg?raw'
 import settingSvg from '../assets/icon/setting.svg?raw'
 import githubSvg from '../assets/icon/github.svg?raw'
 import copySvg from '../assets/icon/copy.svg?raw'

@@ -328,11 +328,15 @@ export function useCollectCoins(challenge: TutorialChallenge, isSoundEnabled: Re
     }
   }
 
-  // 兵冲到底线后弹出升变选择器，选好棋子才算过关
   const isPromotionSquare = (piece: TutorialPiece, square: Square): boolean =>
     piece.type === 'pawn' && square.row === (piece.color === 'white' ? 0 : 7)
 
-  const promotionPending = ref<{ color: Color; from: Square; to: Square } | null>(null)
+  const promotionPending = ref<{
+    color: Color
+    from: Square
+    to: Square
+    isCapture: boolean
+  } | null>(null)
   const promotionStyle = ref<CSSProperties>({})
 
   // 选择器按棋盘百分比定位；末行上移 3 格，避免 50% 高的选择器溢出棋盘底部
@@ -372,6 +376,10 @@ export function useCollectCoins(challenge: TutorialChallenge, isSoundEnabled: Re
     )
     promotionPending.value = null
     promotionStyle.value = {}
+    playTutorialSound(pending.isCapture ? 'capture' : 'move', isSoundEnabled.value)
+    if (isColorInCheck(opponentColor)) {
+      playTutorialSound('check', isSoundEnabled.value)
+    }
     status.value = 'won'
   }
 
@@ -451,7 +459,6 @@ export function useCollectCoins(challenge: TutorialChallenge, isSoundEnabled: Re
     lastMove.value = { from, to }
 
     if (enPassantCapture) {
-      // 被吃的兵在本兵旁边：与起点同一行、与落点同一列
       opponents.value = opponents.value.filter(
         (opponent) => !(opponent.row === from.row && opponent.col === to.col),
       )
@@ -462,9 +469,20 @@ export function useCollectCoins(challenge: TutorialChallenge, isSoundEnabled: Re
     const remaining = coins.value
     selectedSquare.value = null
 
-    // 走子后若将军了对方，播放将军音效（与对局页一致：将军优先于普通走子 / 吃子音）
     const givesCheck = isColorInCheck(opponentColor)
-    playTutorialSound(givesCheck ? 'check' : isCapture ? 'capture' : 'move', isSoundEnabled.value)
+    const isPromotion = isPromotionSquare(moving, to)
+    const reply = challengeReplies.find(
+      (move) =>
+        sameSquare(move.trigger, to) &&
+        (!move.trigger.from || sameSquare(from, move.trigger.from)),
+    )
+    const hasReply = !!reply && opponents.value.some((opponent) => sameSquare(opponent, reply.from))
+    if (!isPromotion || missedCoinRow || hasReply) {
+      playTutorialSound(isCapture ? 'capture' : 'move', isSoundEnabled.value)
+      if (givesCheck) {
+        playTutorialSound('check', isSoundEnabled.value)
+      }
+    }
 
     if (missedCoinRow) {
       failMessage.value = challenge.failMessage ?? null
@@ -472,13 +490,7 @@ export function useCollectCoins(challenge: TutorialChallenge, isSoundEnabled: Re
       return true
     }
 
-    // 走到对方的陷阱格：先判定失败（显示失败反馈），稍后黑方棋子再走进来
-    const reply = challengeReplies.find(
-      (move) =>
-        sameSquare(move.trigger, to) &&
-        (!move.trigger.from || sameSquare(from, move.trigger.from)),
-    )
-    if (reply && opponents.value.some((opponent) => sameSquare(opponent, reply.from))) {
+    if (reply && hasReply) {
       failMessage.value = reply.failMessage ?? challenge.failMessage ?? null
       status.value = 'failed'
       clearReplyTimer()
@@ -487,24 +499,27 @@ export function useCollectCoins(challenge: TutorialChallenge, isSoundEnabled: Re
         const replyCaptures = pieces.value.some((piece) => sameSquare(piece, reply.to))
         if (!moveOpponent(reply.from, reply.to)) return
         lastMove.value = { from: { ...reply.from }, to: { ...reply.to } }
-        // 音效优先级：将军 > 吃子 > 普通走动（王逃出将军属于普通走动）
         const replyGivesCheck = isColorInCheck(pieceColor)
-        playTutorialSound(
-          replyGivesCheck ? 'check' : replyCaptures ? 'capture' : 'move',
-          isSoundEnabled.value,
-        )
+        playTutorialSound(replyCaptures ? 'capture' : 'move', isSoundEnabled.value)
+        if (replyGivesCheck) {
+          playTutorialSound('check', isSoundEnabled.value)
+        }
       }, REPLY_DELAY_MS)
       return true
     }
 
-    if (isPromotionSquare(moving, to)) {
-      promotionPending.value = { color: moving.color, from, to }
+    if (isPromotion) {
+      promotionPending.value = {
+        color: moving.color,
+        from,
+        to,
+        isCapture,
+      }
       computePromotionStyle(to.row, to.col)
       return true
     }
 
     if (challenge.kind === 'move-as-required') {
-      // 走到任一可接受的目标格即可；若该目标指定了 from，还必须是那一格的棋子来走
       const matched = challengeTargets.some(
         (target) => sameSquare(to, target) && (!target.from || sameSquare(from, target.from)),
       )

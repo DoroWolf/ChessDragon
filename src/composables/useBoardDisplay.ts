@@ -11,6 +11,8 @@ import {
   boardMovePlaceable,
   boardMoveCastling,
   boardPremoveCastling,
+  boardMovePromote,
+  boardPremovePromote,
   pieceImg,
 } from '../assets/resourcePaths'
 
@@ -72,6 +74,18 @@ const getOverlayTexture = (
       return canPremove ? boardPremoveHover : boardMoveHover
     }
     return canPremove ? boardPremoveCastling : boardMoveCastling
+  }
+
+  const isPromotionTarget =
+    move !== undefined &&
+    selectedPiece?.type === 'pawn' &&
+    row === (selectedPiece.color === 'white' ? 0 : 7)
+
+  if (isPromotionTarget) {
+    if (hoverSquare?.row === row && hoverSquare?.col === col) {
+      return canPremove ? boardPremoveHover : boardMoveHover
+    }
+    return canPremove ? boardPremovePromote : boardMovePromote
   }
 
   if (isCapture) {

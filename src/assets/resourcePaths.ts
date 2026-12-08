@@ -15,6 +15,8 @@ export const boardPremoveHighlighted = new URL('./texture/board/board_premove_hi
 export const boardPremovePlaceable = new URL('./texture/board/board_premove_placeable.png', import.meta.url).href
 export const boardMoveCastling = new URL('./texture/board/board_move_castling.png', import.meta.url).href
 export const boardPremoveCastling = new URL('./texture/board/board_premove_castling.png', import.meta.url).href
+export const boardMovePromote = new URL('./texture/board/board_move_promote.png', import.meta.url).href
+export const boardPremovePromote = new URL('./texture/board/board_premove_promote.png', import.meta.url).href
 export const titleImg = new URL('./texture/title.png', import.meta.url).href
 
 // ---------- 棋子 ----------
