@@ -60,7 +60,7 @@ type RemoteRequestKind = 'undo' | 'draw' | 'rematch'
 /** 请求被拒绝后的冷却时长（毫秒）：冷却期内只在本机显示「已发送」，不打扰对手 */
 const REQUEST_COOLDOWN_MS = 60_000
 
-// 对局结束原因（与文案解耦，供本地化与台词选择使用）
+// 对局结束原因
 export type GameEndReason = 'resign' | 'timeout' | 'checkmate' | 'draw'
 
 export function useGameState(
@@ -200,15 +200,12 @@ export function useGameState(
     at: Date.now(),
   })
 
-  // ---- Premove 状态 ----
   const premove = ref<{
     from: { row: number; col: number }
     to: { row: number; col: number }
-    /** 预设升变时玩家选择的棋子；等己方回合到来才真正执行升变 */
     promotion?: PieceType
   } | null>(null)
 
-  // 辅助函数
   const getStarterColor = (starter: GameSetupConfig['starter']): Color => {
     if (starter === 'black') return 'black'
     if (starter === 'white') return 'white'
@@ -217,7 +214,6 @@ export function useGameState(
 
   const parseFenToBoard = (fen: string) => parseFen(fen)
 
-  // 音效
   const playSound = (soundName: keyof typeof sounds) => {
     if (!isSoundEnabled.value) return
     const audio = sounds[soundName]
@@ -259,7 +255,6 @@ export function useGameState(
     }
   }
 
-  // 棋钟逻辑
   const canColorCheckmate = (boardVal: Board, attackerColor: Color): boolean => {
     const attackerPieces: Piece[] = []
     const victimPieces: Piece[] = []
@@ -303,7 +298,6 @@ export function useGameState(
     activeClockColor.value = null
   }
 
-  /** 房主：立即广播一次权威棋钟 */
   const broadcastRemoteClock = () => {
     if (!isRemoteHost.value || remoteSender === null) return
     sendRemote({ type: 'clock', clock: buildClockSnapshot() })
@@ -335,14 +329,11 @@ export function useGameState(
   }
 
   const handleClockTimeout = (expiredColor: Color) => {
-    // 升变选择器弹出期间超时：强制取消升变（撤回临时的走子与吃子），
-    // 让棋盘恢复到走子前的局面后再结算超时，避免残留未确认的升变局面。
     if (promotionPending.value) {
       cancelPromotion()
       selectedSquare.value = null
     }
 
-    // 客方不自行判定超时，一切以房主广播的快照为准
     if (isRemoteGuest.value) {
       stopClock()
       return
@@ -368,7 +359,6 @@ export function useGameState(
     broadcastRemoteClock()
   }
 
-  /** 远程对局中，己方棋钟进入读秒时提醒（失焦判断由 notifyRemote 负责） */
   const notifyLowTimeIfMine = (color: Color) => {
     if (isRemote.value && color === playerColor.value) notifyRemote('low-time')
   }
@@ -384,8 +374,6 @@ export function useGameState(
     activeClockColor.value = color
     startRemoteClockBroadcast()
 
-    // 按真实流逝时间扣减，而不是每次固定减 0.1：
-    // 页面在后台时浏览器会把定时器降频到约 1 秒一次，固定步长会让棋钟走慢
     let lastTickAt = performance.now()
 
     clockTimer = window.setInterval(() => {
@@ -397,7 +385,6 @@ export function useGameState(
       const now = performance.now()
       const rawElapsed = (now - lastTickAt) / 1000
       lastTickAt = now
-      // 远程对局以真实时间为准；本地 / 人机对局限制单次扣减，避免休眠唤醒后瞬间超时
       const elapsed = isRemote.value ? rawElapsed : Math.min(rawElapsed, 1)
 
       if (activeClockColor.value === 'white') {
@@ -440,8 +427,6 @@ export function useGameState(
         (key) => key === getPositionKey(nextBoard, nextTurn, lastMove.value),
       ).length >= 5
 
-    // 「一个回合」（黑白各走一步）之后提和 / 认输即可用。
-    // 这里必须与棋钟是否启用解耦，否则无限制对局下按钮会永久禁用。
     const isRoundComplete = moveHistory.value.length >= 2
     const wasStarted = hasGameStarted.value
     if (!terminalPosition && !wasStarted && isRoundComplete) {
@@ -494,7 +479,6 @@ export function useGameState(
       isDrawBy75MoveRule.value,
   )
 
-  // 对局结束原因与胜方（语义化，不随语言变化）
   const gameEndReason = computed<GameEndReason | null>(() => {
     if (hasResigned.value) return 'resign'
     if (timeoutWinner.value) return 'timeout'
@@ -858,7 +842,6 @@ export function useGameState(
         return
       }
 
-      // 选中己方棋子用于 premove
       if (targetPiece && targetPiece.color === playerColor.value) {
         selectedSquare.value = { row, col }
         premove.value = null
@@ -869,7 +852,6 @@ export function useGameState(
       return
     }
 
-    // ---- 正常模式 ----
     if (!canInteract.value) return
 
     const targetPiece = board.value[row]?.[col] ?? null
@@ -1720,17 +1702,63 @@ export function useGameState(
     }
   }
 
-  const oppositeColor = (color: Color): Color => (color === 'white' ? 'black' : 'white')
+  const buildRemoteStateSnapshot = (): RemoteStateSnapshot => ({
+    board: cloneBoard(board.value),
+    currentTurn: currentTurn.value,
+    lastMove: lastMove.value
+      ? {
+          from: { row: lastMove.value.from.row, col: lastMove.value.from.col },
+          to: { row: lastMove.value.to.row, col: lastMove.value.to.col },
+        }
+      : null,
+    halfmoveClock: halfmoveClock.value,
+    moveHistory: [...moveHistory.value],
+    positionHistory: [...positionHistory.value],
+    startingTurn: startingTurn.value,
+    clock: buildClockSnapshot(),
+  })
+
+  /** 房主发现双方局面不一致时下发全量快照，让客方回到权威局面 */
+  const resyncRemoteGuest = () => {
+    if (!isRemoteHost.value || remoteSender === null) return
+    sendRemote({ type: 'state', snapshot: buildRemoteStateSnapshot() })
+  }
 
   /**
-   * 远程悔棋：回退到「请求方自己走棋之前」。
+   * 重同步时恢复重复局面历史。
    *
-   * 例如白黑各走一轮后轮到白方悔棋并通过，会把整个回合一起撤回（2 手），
-   * 而不是只撤掉黑方那一步 —— 撤回后正好轮到白方重新走那一手。
-   * 若请求方刚走完（当前轮到对方），则只回退 1 手。
-   *
-   * 本地 / 人机模式不走这里，仍然只回退 1 手。
+   * 快照携带完整 positionHistory 时直接沿用（重同步前的重复次数原样保留）；
+   * 旧版房主未下发时退化为保留客方重同步前已累积的历史，按快照手数截齐并把
+   * 当前局面对应的末项校正为权威指纹，避免判和历史被清零。
    */
+  const restoreRemotePositionHistory = (
+    snapshot: RemoteStateSnapshot,
+    currentKey: string,
+  ): string[] => {
+    const remoteHistory = Array.isArray(snapshot.positionHistory)
+      ? snapshot.positionHistory.filter((key) => typeof key === 'string' && key.length > 0)
+      : []
+
+    if (remoteHistory.length > 0) {
+      const history = [...remoteHistory]
+      if (history[history.length - 1] !== currentKey) history.push(currentKey)
+      return history
+    }
+
+    const localHistory = positionHistory.value.filter((key) => key.length > 0)
+    if (localHistory.length === 0) return [currentKey]
+
+    const expectedLength = snapshot.moveHistory.length + 1
+    if (localHistory.length >= expectedLength) {
+      const history = localHistory.slice(0, expectedLength)
+      history[expectedLength - 1] = currentKey
+      return history
+    }
+    return [...localHistory, currentKey]
+  }
+
+  const oppositeColor = (color: Color): Color => (color === 'white' ? 'black' : 'white')
+
   const applyRemoteUndoStep = (requesterColor: Color) => {
     premove.value = null
 
@@ -1744,7 +1772,6 @@ export function useGameState(
       targetState = previousState
       poppedPlies += 1
 
-      // previousState.currentTurn 即「被撤销这一手的走子方」
       if (previousState.currentTurn === requesterColor) break
     }
 
@@ -1762,7 +1789,6 @@ export function useGameState(
     promotionPending.value = null
     promotionStyle.value = {}
 
-    // 与本地悔棋保持一致：回退后仍视为「已开始」，提和 / 认输保持可用
     if (!isGameOver.value && !hasGameStarted.value) {
       hasGameStarted.value = true
     }
@@ -1779,6 +1805,7 @@ export function useGameState(
     const piece = board.value[from.row]?.[from.col] ?? null
     if (!piece) {
       console.error('[remote] 收到非法走子：起点无棋子', from)
+      resyncRemoteGuest()
       return
     }
 
@@ -1788,7 +1815,6 @@ export function useGameState(
       enPassantTarget,
     })
 
-    // 与本地走子保持一致：王车易位允许点击王的目标格或车所在的格
     const move = legalMoves.find(
       (candidate) =>
         (candidate.row === to.row && candidate.col === to.col) ||
@@ -1796,6 +1822,7 @@ export function useGameState(
     )
     if (!move) {
       console.error('[remote] 收到非法走子：目标格不合法', from, to)
+      resyncRemoteGuest()
       return
     }
 
@@ -1816,12 +1843,18 @@ export function useGameState(
     if (expectedPositionKey) {
       const localKey = getPositionKey(board.value, currentTurn.value, lastMove.value)
       if (localKey !== expectedPositionKey) {
-        console.error('[remote] 局面不同步，请重新开始对局')
+        console.error('[remote] 局面不同步，房主下发全量快照重同步')
+        resyncRemoteGuest()
       }
     }
   }
 
   const applyRemoteState = (snapshot: RemoteStateSnapshot) => {
+    const previousMoveHistory = moveHistory.value
+    const isSameMoveList =
+      previousMoveHistory.length === snapshot.moveHistory.length &&
+      previousMoveHistory.every((notation, index) => notation === snapshot.moveHistory[index])
+
     board.value = snapshot.board
     currentTurn.value = snapshot.currentTurn
     lastMove.value = snapshot.lastMove
@@ -1832,14 +1865,16 @@ export function useGameState(
       : null
     halfmoveClock.value = snapshot.halfmoveClock
     moveHistory.value = [...snapshot.moveHistory]
-    // 重同步快照里有走子记录就说明对应方已开局（粘性，不因快照为空而复位）
     const firstMover: Color = snapshot.startingTurn
     const plyCount = snapshot.moveHistory.length
     if (plyCount > 0) hasMovedByColor.value[firstMover] = true
     if (plyCount > 1) hasMovedByColor.value[oppositeColor(firstMover)] = true
     startingTurn.value = snapshot.startingTurn
-    boardHistory.value = []
-    positionHistory.value = [getPositionKey(board.value, currentTurn.value, lastMove.value)]
+    if (!isSameMoveList) boardHistory.value = []
+    positionHistory.value = restoreRemotePositionHistory(
+      snapshot,
+      getPositionKey(board.value, currentTurn.value, lastMove.value),
+    )
     selectedSquare.value = null
     premove.value = null
     promotionPending.value = null
@@ -1948,7 +1983,9 @@ export function useGameState(
   const respondToUndoRequest = (accepted: boolean) => {
     if (!pendingUndoRequest.value) return
     pendingUndoRequest.value = false
-    sendRemote({ type: 'undo-response', accepted })
+    // 重同步丢弃分叉棋谱后本地方无历史可回退，此时接受悔棋只会有一方回退，直接拒绝
+    const canUndo = boardHistory.value.length > 0
+    sendRemote({ type: 'undo-response', accepted: accepted && canUndo })
   }
 
   /** 回应对方的和棋提议（仅表态，实际判和由发起方 commit） */
@@ -1989,10 +2026,6 @@ export function useGameState(
     outgoingRequestWasSent = false
   }
 
-  /**
-   * 发起一次请求。
-   * 处于冷却期时只在本机显示「已发送」，对方收不到对应请求；返回是否真的发出了消息。
-   */
   const beginRemoteRequest = (kind: RemoteRequestKind): boolean => {
     outgoingRequest.value = kind
 
@@ -2015,7 +2048,6 @@ export function useGameState(
     return false
   }
 
-  /** 撤销我方尚未被回应的请求（真的发出过才通知对方收起提示） */
   const cancelOutgoingRequest = (notify = true) => {
     if (outgoingRequest.value === null) return
     const wasSent = outgoingRequestWasSent
@@ -2025,10 +2057,6 @@ export function useGameState(
     }
   }
 
-  /**
-   * 走子即视为「拒绝对方请求 + 撤回自己未决的请求」。
-   * 由于执行权统一在发起方的 commit，撤回不会造成双方状态不同步。
-   */
   const clearPendingRequestsOnMove = () => {
     if (!isRemote.value) return
     respondToUndoRequest(false)
