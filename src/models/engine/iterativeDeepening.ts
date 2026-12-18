@@ -4,7 +4,13 @@
 //   1. 时间控制：任何时候超时都能返回当前最佳走法
 //   2. 走法排序优化：浅层搜索结果为深层搜索提供更好的走法排序
 //   3. 配合置换表，深层搜索可复用浅层搜索结果
-import { getPositionKey, type Color, type Square } from '../chess'
+import {
+  canCaptureEnPassant,
+  getEnPassantFileAfterDoublePush,
+  getPositionKey,
+  type Color,
+  type Square,
+} from '../chess'
 import { INF, MATE_SCORE } from './types'
 import type { AIDetailedMove } from './types'
 import { oppositeColor } from './zobrist'
@@ -80,7 +86,10 @@ export function iterativeDeepening(
     let localBestScore = -INF
     let alpha = -INF
 
-    const oldEpFile = initialEpTarget ? initialEpTarget.col : null
+    const oldEpFile =
+      initialEpTarget && canCaptureEnPassant(board, searchColor, initialEpTarget)
+        ? initialEpTarget.col
+        : null
 
     // 保存追踪状态用于恢复
     const savedWKR = trackedWhiteKingRow
@@ -98,9 +107,13 @@ export function iterativeDeepening(
       const move = moves[rootIndices[idx]!]!
 
       const idPiece = board[move.fromRow]![move.fromCol]!
-      const idNextEpFile: number | null =
+      const idNextEpFile =
         idPiece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2
-          ? move.fromCol
+          ? getEnPassantFileAfterDoublePush(
+              board,
+              { row: move.fromRow, col: move.fromCol },
+              { row: move.toRow, col: move.toCol },
+            )
           : null
 
       const oldHash = searchHash

@@ -67,13 +67,23 @@ export const isWhiteSquare = (row: number, col: number): boolean => (row + col) 
 export const cloneBoard = (board: Board): Board => board.map((row) => row.slice())
 
 export const getEnPassantTarget = (
+  board: Board,
   lastMove: { from: Square; to: Square } | null,
 ): Square | null => {
   if (!lastMove) {
     return null
   }
 
+  if (lastMove.from.col !== lastMove.to.col) {
+    return null
+  }
+
   if (Math.abs(lastMove.to.row - lastMove.from.row) !== 2) {
+    return null
+  }
+
+  const movedPiece = board[lastMove.to.row]?.[lastMove.to.col] ?? null
+  if (movedPiece?.type !== 'pawn') {
     return null
   }
 
@@ -261,11 +271,11 @@ export const getPieceMoves = (
         }
       }
 
+      const enPassantTarget =
+        options?.enPassantTarget ?? getEnPassantTarget(board, options?.lastMove ?? null)
       for (const colStep of [-1, 1]) {
         const captureCol = col + colStep
         const captureTarget = board[forwardRow]?.[captureCol] ?? null
-        const enPassantTarget =
-          options?.enPassantTarget ?? getEnPassantTarget(options?.lastMove ?? null)
         const enPassantPiece = board[row]?.[captureCol] ?? null
 
         if (inBounds(forwardRow, captureCol) && isEnemy(piece, captureTarget)) {
@@ -440,6 +450,59 @@ export const isKingInCheck = (board: Board, color: Color): boolean => {
   return isSquareAttacked(board, kingPos.row, kingPos.col, enemyColor)
 }
 
+export const canCaptureEnPassant = (
+  board: Board,
+  color: Color,
+  enPassantTarget: Square | null,
+): boolean => {
+  if (!enPassantTarget) return false
+
+  const direction = color === 'white' ? -1 : 1
+  const pawnRow = enPassantTarget.row - direction
+  if (!inBounds(pawnRow, enPassantTarget.col)) return false
+
+  const capturedPawn = board[pawnRow]?.[enPassantTarget.col] ?? null
+  if (!capturedPawn || capturedPawn.type !== 'pawn' || capturedPawn.color === color) return false
+
+  for (const colStep of [-1, 1]) {
+    const fromCol = enPassantTarget.col + colStep
+    if (!inBounds(pawnRow, fromCol)) continue
+
+    const pawn = board[pawnRow]?.[fromCol] ?? null
+    if (!pawn || pawn.type !== 'pawn' || pawn.color !== color) continue
+
+    const simulated = cloneBoard(board)
+    simulated[pawnRow]![fromCol] = null
+    simulated[pawnRow]![enPassantTarget.col] = null
+    simulated[enPassantTarget.row]![enPassantTarget.col] = { ...pawn, hasMoved: true }
+    if (!isKingInCheck(simulated, color)) return true
+  }
+
+  return false
+}
+
+export const getEnPassantFileAfterDoublePush = (
+  board: Board,
+  from: Square,
+  to: Square,
+): number | null => {
+  if (!inBounds(from.row, from.col) || !inBounds(to.row, to.col)) return null
+  if (from.col !== to.col || Math.abs(to.row - from.row) !== 2) return null
+
+  const piece = board[from.row]?.[from.col] ?? null
+  if (!piece || piece.type !== 'pawn') return null
+  if (board[to.row]?.[to.col] !== null) return null
+
+  const target: Square = { row: (from.row + to.row) / 2, col: to.col }
+  const opponent: Color = piece.color === 'white' ? 'black' : 'white'
+
+  const simulated = cloneBoard(board)
+  simulated[from.row]![from.col] = null
+  simulated[to.row]![to.col] = { ...piece, hasMoved: true }
+
+  return canCaptureEnPassant(simulated, opponent, target) ? target.col : null
+}
+
 export const getLegalMoves = (
   board: Board,
   row: number,
@@ -558,6 +621,86 @@ export const hasInsufficientMaterial = (board: Board): boolean => {
   return true
 }
 
+const CASTLING_WHITE_KINGSIDE = 1
+const CASTLING_WHITE_QUEENSIDE = 2
+const CASTLING_BLACK_KINGSIDE = 4
+const CASTLING_BLACK_QUEENSIDE = 8
+
+export const getPositionCastlingRights = (board: Board): number => {
+  let rights = 0
+
+  for (const color of ['white', 'black'] as const) {
+    const homeRow = color === 'white' ? 7 : 0
+    const rank = board[homeRow]
+    if (!rank) continue
+
+    const kingCol = rank.findIndex((piece) => piece?.type === 'king' && piece.color === color)
+    if (kingCol < 0) continue
+
+    const king = rank[kingCol]
+    if (!king || king.hasMoved) continue
+
+    let hasKingsideRook = false
+    let hasQueensideRook = false
+    for (let col = 0; col < 8; col++) {
+      const piece = rank[col]
+      if (!piece || piece.type !== 'rook' || piece.color !== color || piece.hasMoved) continue
+      if (col > kingCol) hasKingsideRook = true
+      if (col < kingCol) hasQueensideRook = true
+    }
+
+    if (color === 'white') {
+      if (hasKingsideRook) rights |= CASTLING_WHITE_KINGSIDE
+      if (hasQueensideRook) rights |= CASTLING_WHITE_QUEENSIDE
+    } else {
+      if (hasKingsideRook) rights |= CASTLING_BLACK_KINGSIDE
+      if (hasQueensideRook) rights |= CASTLING_BLACK_QUEENSIDE
+    }
+  }
+
+  return rights
+}
+
+export const getCastlingRightForRook = (
+  board: Board,
+  color: Color,
+  row: number,
+  col: number,
+): number => {
+  const homeRow = color === 'white' ? 7 : 0
+  if (row !== homeRow) return 0
+
+  const rank = board[homeRow]
+  if (!rank) return 0
+
+  const kingCol = rank.findIndex((piece) => piece?.type === 'king' && piece.color === color)
+  if (kingCol < 0) return 0
+
+  const king = rank[kingCol]
+  if (!king || king.hasMoved) return 0
+
+  const rook = rank[col]
+  if (!rook || rook.type !== 'rook' || rook.color !== color || rook.hasMoved) return 0
+  if (col === kingCol) return 0
+
+  const isKingside = col > kingCol
+  if (color === 'white') {
+    return isKingside ? CASTLING_WHITE_KINGSIDE : CASTLING_WHITE_QUEENSIDE
+  }
+  return isKingside ? CASTLING_BLACK_KINGSIDE : CASTLING_BLACK_QUEENSIDE
+}
+
+const formatCastlingRightsKey = (rights: number): string => {
+  if (rights === 0) return '-'
+
+  let key = ''
+  if (rights & CASTLING_WHITE_KINGSIDE) key += 'K'
+  if (rights & CASTLING_WHITE_QUEENSIDE) key += 'Q'
+  if (rights & CASTLING_BLACK_KINGSIDE) key += 'k'
+  if (rights & CASTLING_BLACK_QUEENSIDE) key += 'q'
+  return key
+}
+
 export const getPositionKey = (
   board: Board,
   currentTurn: Color,
@@ -573,32 +716,25 @@ export const getPositionKey = (
   }
 
   const rows = board
-    .map((row, rowIndex) =>
+    .map((row) =>
       row
-        .map((piece, col) => {
-          if (!piece) return '__'
-          const isHomeKing =
-            piece.type === 'king' &&
-            rowIndex === (piece.color === 'white' ? 7 : 0)
-          const isHomeRook =
-            piece.type === 'rook' &&
-            rowIndex === (piece.color === 'white' ? 7 : 0)
-          const castlingState = (isHomeKing || isHomeRook) && piece.hasMoved ? '1' : '0'
-          return `${typeCodeMap[piece.type]}${piece.color[0]}${castlingState}`
-        })
+        .map((piece) => (piece ? `${typeCodeMap[piece.type]}${piece.color[0]}` : '__'))
         .join(','),
     )
     .join('/')
 
-  const enPassantTarget = getEnPassantTarget(lastMove)
-  const enPassantKey = enPassantTarget ? `${enPassantTarget.row}${enPassantTarget.col}` : '-'
+  const castlingKey = formatCastlingRightsKey(getPositionCastlingRights(board))
 
-  return `${currentTurn}|${rows}|${enPassantKey}`
+  const enPassantTarget = getEnPassantTarget(board, lastMove)
+  const hasEnPassantCapture = canCaptureEnPassant(board, currentTurn, enPassantTarget)
+  const enPassantKey =
+    enPassantTarget && hasEnPassantCapture
+      ? `${enPassantTarget.row}${enPassantTarget.col}`
+      : '-'
+
+  return `${currentTurn}|${rows}|${castlingKey}|${enPassantKey}`
 }
 
-/**
- * 转换坐标到棋盘记号（如 "e2"）
- */
 const squareToNotation = (row: number, col: number): string => {
   const file = String.fromCharCode(97 + col) // a-h
   const rank = 8 - row // 8-1
@@ -614,17 +750,6 @@ const SAN_PIECE_LETTERS: Record<PieceType, string> = {
   king: 'K',
 }
 
-/**
- * 生成走棋的代数记法（增强版，支持消歧和将棋标记）
- * @param board 当前棋盘
- * @param fromRow 起始行
- * @param fromCol 起始列
- * @param toRow 目标行
- * @param toCol 目标列
- * @param special 特殊移动类型
- * @param promotion 升变棋子类型
- * @param checkStatus 将棋状态：'check' 表示将军，'checkmate' 表示将死
- */
 export const generateMoveNotation = (
   board: Board,
   fromRow: number,

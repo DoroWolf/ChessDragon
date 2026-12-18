@@ -3,7 +3,12 @@ import type { AIStyle, AIDetailedMove } from './types'
 import { PIECE_VALUES } from './types'
 import { computeHash } from './zobrist'
 import type { CastlingRights } from './zobrist'
-import { getEnPassantTarget, getPositionKey } from '../chess'
+import {
+  canCaptureEnPassant,
+  getEnPassantTarget,
+  getPositionCastlingRights,
+  getPositionKey,
+} from '../chess'
 import { getDifficultyProfile } from './difficulty'
 
 export let board: Board = []
@@ -151,30 +156,7 @@ export function findKing(b: Board, color: Color): { row: number; col: number } {
 }
 
 export function getCastlingRights(b: Board): CastlingRights {
-  let rights = 0
-  const wk = b[7]![4]
-  const wkr = b[7]![7]
-  if (wk && wk.type === 'king' && wk.color === 'white' && !wk.hasMoved &&
-      wkr && wkr.type === 'rook' && wkr.color === 'white' && !wkr.hasMoved) {
-    rights |= 1
-  }
-  const wqr = b[7]![0]
-  if (wk && wk.type === 'king' && wk.color === 'white' && !wk.hasMoved &&
-      wqr && wqr.type === 'rook' && wqr.color === 'white' && !wqr.hasMoved) {
-    rights |= 2
-  }
-  const bk = b[0]![4]
-  const bkr = b[0]![7]
-  if (bk && bk.type === 'king' && bk.color === 'black' && !bk.hasMoved &&
-      bkr && bkr.type === 'rook' && bkr.color === 'black' && !bkr.hasMoved) {
-    rights |= 4
-  }
-  const bqr = b[0]![0]
-  if (bk && bk.type === 'king' && bk.color === 'black' && !bk.hasMoved &&
-      bqr && bqr.type === 'rook' && bqr.color === 'black' && !bqr.hasMoved) {
-    rights |= 8
-  }
-  return rights
+  return getPositionCastlingRights(b)
 }
 
 export function initSearchState(b: Board, color: Color, style: AIStyle, difficulty: number, lastMove: { from: { row: number; col: number }; to: { row: number; col: number } } | null, aiTimeRemainingMs?: number, positionHistory: readonly string[] = [], timeLimitMs?: number): void {
@@ -222,8 +204,9 @@ export function initSearchState(b: Board, color: Color, style: AIStyle, difficul
   trackedBlackKingCol = bk.col
   trackedMaterial = computeMaterialFromBoard(b)
 
-  const epTarget = getEnPassantTarget(lastMove)
-  const epFile = epTarget ? epTarget.col : null
+  const epTarget = getEnPassantTarget(b, lastMove)
+  const epFile =
+    epTarget && canCaptureEnPassant(b, color, epTarget) ? epTarget.col : null
   searchCastlingRights = getCastlingRights(board)
   searchHash = computeHash(board, color, epFile, searchCastlingRights)
 }

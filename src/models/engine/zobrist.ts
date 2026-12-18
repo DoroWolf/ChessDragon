@@ -2,6 +2,7 @@
 // 用于快速生成局面哈希值，配合置换表实现局面复用
 // 通过增量更新哈希值（而非每次从头计算），大幅提升搜索效率
 import { PIECE_TYPE_INDEX, COLOR_INDEX } from './types'
+import { getCastlingRightForRook } from '../chess'
 import type { Piece, Color } from '../chess'
 import type { Board } from '../chess'
 import type { AIDetailedMove } from './types'
@@ -177,19 +178,17 @@ export function hashAfterMove(
   }
   // 从未移动过的原位车移动 → 失去该侧易位权利
   if (piece.type === 'rook' && !piece.hasMoved) {
-    if (pieceColor === 'white' && fromSq === 63) newRights = removeCastlingRights(newRights, 'white', 'kingside')
-    if (pieceColor === 'white' && fromSq === 56) newRights = removeCastlingRights(newRights, 'white', 'queenside')
-    if (pieceColor === 'black' && fromSq === 7) newRights = removeCastlingRights(newRights, 'black', 'kingside')
-    if (pieceColor === 'black' && fromSq === 0) newRights = removeCastlingRights(newRights, 'black', 'queenside')
+    newRights &= ~getCastlingRightForRook(board, pieceColor, move.fromRow, move.fromCol)
   }
   // 吃掉了原位未移动的车 → 失去该侧易位权利
   const capturedPiece = move.special === 'enPassant' ? null : board[move.toRow]![move.toCol]
   if (capturedPiece && capturedPiece.type === 'rook' && !capturedPiece.hasMoved) {
-    const capSq = move.toRow * 8 + move.toCol
-    if (capturedPiece.color === 'white' && capSq === 63) newRights = removeCastlingRights(newRights, 'white', 'kingside')
-    if (capturedPiece.color === 'white' && capSq === 56) newRights = removeCastlingRights(newRights, 'white', 'queenside')
-    if (capturedPiece.color === 'black' && capSq === 7) newRights = removeCastlingRights(newRights, 'black', 'kingside')
-    if (capturedPiece.color === 'black' && capSq === 0) newRights = removeCastlingRights(newRights, 'black', 'queenside')
+    newRights &= ~getCastlingRightForRook(
+      board,
+      capturedPiece.color,
+      move.toRow,
+      move.toCol,
+    )
   }
 
   // XOR 更新王车易位权利哈希

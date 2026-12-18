@@ -71,7 +71,7 @@ export async function searchPosition(
     }
   }
 
-  const epTarget = getEnPassantTarget(lastMove)
+  const epTarget = getEnPassantTarget(board, lastMove)
 
   const kRow = getKingRow(color)
   const kCol = getKingCol(color)
@@ -198,7 +198,7 @@ export function getTotalLegalMoveCount(
   color: Color,
   lastMove: { from: Square; to: Square } | null,
 ): number {
-  const epTarget = getEnPassantTarget(lastMove)
+  const epTarget = getEnPassantTarget(b, lastMove)
   const kInfo = findKing(b, color)
   return generateLegalMoves(b, color, epTarget, false, lastMove, kInfo.row, kInfo.col).length
 }

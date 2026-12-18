@@ -125,7 +125,7 @@ export function generateLegalMoves(
 ): AIDetailedMove[] {
   const moves: AIDetailedMove[] = []
 
-  const epTarget = enPassantTarget ?? getEnPassantTarget(lastMove)
+  const epTarget = enPassantTarget ?? getEnPassantTarget(b, lastMove)
   const moveOpts: MoveOptions = { enPassantTarget: epTarget, lastMove }
 
   for (let row = 0; row < 8; row++) {

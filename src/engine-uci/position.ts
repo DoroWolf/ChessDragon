@@ -68,7 +68,7 @@ export class PositionState {
     this.syncKingTracking()
     const kRow = findKing(this.board, this.turn).row
     const kCol = findKing(this.board, this.turn).col
-    const epTarget = getEnPassantTarget(this.lastMove)
+    const epTarget = getEnPassantTarget(this.board, this.lastMove)
     return generateLegalMoves(this.board, this.turn, epTarget, false, this.lastMove, kRow, kCol)
   }
 

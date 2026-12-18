@@ -1,7 +1,13 @@
 // Alpha-Beta（Alpha-Beta 剪枝搜索）
 // Minimax 搜索的剪枝优化——维护 alpha（下界）和 beta（上界），
 // 当搜索窗口坍缩时跳过不可能被选择的走法分支
-import { getPositionKey, type Color, type Square } from '../chess'
+import {
+  canCaptureEnPassant,
+  getEnPassantFileAfterDoublePush,
+  getPositionKey,
+  type Color,
+  type Square,
+} from '../chess'
 import { INF, MATE_SCORE, MAX_DEPTH, TT_ALPHA, TT_EXACT, TT_BETA } from './types'
 import type { AIDetailedMove } from './types'
 import { oppositeColor } from './zobrist'
@@ -97,15 +103,22 @@ export function alphaBeta(
   let bestMove: AIDetailedMove | null = null
   let flag = TT_ALPHA
 
-  const oldEpFile = enPassantTarget ? enPassantTarget.col : null
+  const oldEpFile =
+    enPassantTarget && canCaptureEnPassant(board, currentColor, enPassantTarget)
+      ? enPassantTarget.col
+      : null
 
   for (let idx = 0; idx < indices.length; idx++) {
     const move = moves[indices[idx]!]!
 
     const piece = board[move.fromRow]![move.fromCol]!
-    const nextEpFile: number | null =
+    const nextEpFile =
       piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2
-        ? move.fromCol
+        ? getEnPassantFileAfterDoublePush(
+            board,
+            { row: move.fromRow, col: move.fromCol },
+            { row: move.toRow, col: move.toCol },
+          )
         : null
 
     const oldHash = searchHash

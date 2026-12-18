@@ -4,6 +4,7 @@
 // 核心概念：
 //   - Stand Pat：如果不被将军，可以选择停止搜索（不接受吃子）
 //   - Delta Pruning：跳过即使吃掉对方棋子也无法改善评分的走法
+import { canCaptureEnPassant, getEnPassantFileAfterDoublePush } from '../chess'
 import type { Color, Square } from '../chess'
 import { PIECE_VALUES } from './types'
 import { INF, MATE_SCORE } from './types'
@@ -84,7 +85,10 @@ export function quiescenceSearch(
   const indices = Array.from({ length: captures.length }, (_, i) => i)
   indices.sort((a, b) => scores[b]! - scores[a]!)
 
-  const oldEpFile = enPassantTarget ? enPassantTarget.col : null
+  const oldEpFile =
+    enPassantTarget && canCaptureEnPassant(board, currentColor, enPassantTarget)
+      ? enPassantTarget.col
+      : null
 
   for (let idx = 0; idx < indices.length; idx++) {
     const move = captures[indices[idx]!]!
@@ -100,9 +104,13 @@ export function quiescenceSearch(
     }
 
     const qPiece = board[move.fromRow]![move.fromCol]!
-    const nextEpFile: number | null =
+    const nextEpFile =
       qPiece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2
-        ? move.fromCol
+        ? getEnPassantFileAfterDoublePush(
+            board,
+            { row: move.fromRow, col: move.fromCol },
+            { row: move.toRow, col: move.toCol },
+          )
         : null
 
     const oldHash = searchHash

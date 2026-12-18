@@ -63,7 +63,7 @@ export function resolveMoveFromUci(
   const piece = board[parsed.fromRow]?.[parsed.fromCol]
   if (!piece || piece.color !== color) return null
 
-  const options = { enPassantTarget: getEnPassantTarget(lastMove), lastMove }
+  const options = { enPassantTarget: getEnPassantTarget(board, lastMove), lastMove }
   const legal = getLegalMoves(board, parsed.fromRow, parsed.fromCol, options)
   const matched = legal.find((m) => m.row === parsed.toRow && m.col === parsed.toCol)
   if (!matched) return null

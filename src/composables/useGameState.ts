@@ -234,7 +234,7 @@ export function useGameState(
       !isMated &&
       (isStalemate(nextBoard, nextTurn, {
         lastMove: lastMove.value,
-        enPassantTarget: getEnPassantTarget(lastMove.value),
+        enPassantTarget: getEnPassantTarget(nextBoard, lastMove.value),
       }) ||
         hasInsufficientMaterial(nextBoard) ||
         halfmoveClock.value >= 150 ||
@@ -433,7 +433,7 @@ export function useGameState(
       isCheckmate(nextBoard, nextTurn) ||
       isStalemate(nextBoard, nextTurn, {
         lastMove: lastMove.value,
-        enPassantTarget: getEnPassantTarget(lastMove.value),
+        enPassantTarget: getEnPassantTarget(nextBoard, lastMove.value),
       }) ||
       hasInsufficientMaterial(nextBoard) ||
       positionHistory.value.filter(
@@ -472,7 +472,7 @@ export function useGameState(
   const isDrawByStalemate = computed(() =>
     isStalemate(board.value, currentTurn.value, {
       lastMove: lastMove.value,
-      enPassantTarget: getEnPassantTarget(lastMove.value),
+      enPassantTarget: getEnPassantTarget(board.value, lastMove.value),
     }),
   )
 
@@ -584,7 +584,7 @@ export function useGameState(
 
     if (canPremove.value && piece.color !== playerColor.value) return []
 
-    const enPassantTarget = getEnPassantTarget(lastMove.value)
+    const enPassantTarget = getEnPassantTarget(board.value, lastMove.value)
     return getLegalMoves(board.value, row, col, { lastMove: lastMove.value, enPassantTarget })
   })
 
@@ -801,7 +801,7 @@ export function useGameState(
       return
     }
 
-    const enPassantTarget = getEnPassantTarget(lastMove.value)
+    const enPassantTarget = getEnPassantTarget(board.value, lastMove.value)
     const legalMoves = getLegalMoves(board.value, from.row, from.col, {
       lastMove: lastMove.value,
       enPassantTarget,
@@ -960,7 +960,7 @@ export function useGameState(
     const piece = board.value[pending.from.row]?.[pending.from.col] ?? null
     if (!piece || piece.type !== 'pawn' || piece.color !== playerColor.value) return false
 
-    const enPassantTarget = getEnPassantTarget(lastMove.value)
+    const enPassantTarget = getEnPassantTarget(board.value, lastMove.value)
     const legalMoves = getLegalMoves(board.value, pending.from.row, pending.from.col, {
       lastMove: lastMove.value,
       enPassantTarget,
@@ -1782,7 +1782,7 @@ export function useGameState(
       return
     }
 
-    const enPassantTarget = getEnPassantTarget(lastMove.value)
+    const enPassantTarget = getEnPassantTarget(board.value, lastMove.value)
     const legalMoves = getLegalMoves(board.value, from.row, from.col, {
       lastMove: lastMove.value,
       enPassantTarget,

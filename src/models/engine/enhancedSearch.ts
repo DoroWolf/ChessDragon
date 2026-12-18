@@ -7,6 +7,7 @@
 //   - 静态搜索中跳过明显亏损的吃子
 //   - 基于 Zobrist 哈希的重复局面检测（避免每个节点构造局面字符串）
 //   - 置换表中的将杀分按距根节点的层数校正
+import { canCaptureEnPassant, getEnPassantFileAfterDoublePush } from '../chess'
 import type { Board, Color, PieceType, Square } from '../chess'
 import {
   INF,
@@ -52,7 +53,6 @@ import {
   setSearchHash,
   setSearchCastlingRights,
   incSearchNodes,
-  getCastlingRights,
 } from './searchState'
 
 const MATE_BOUND = MATE_SCORE - 1000
@@ -84,36 +84,56 @@ const KEY_TYPE: Record<string, PieceType> = {
 /** 将 getPositionKey 生成的局面 key 还原为与搜索一致的 Zobrist 哈希 */
 function hashFromPositionKey(key: string): number | null {
   const parts = key.split('|')
-  if (parts.length !== 3) return null
-  const [turnText, rowsText, epText] = parts as [string, string, string]
+  if (parts.length !== 4) return null
+  const [turnText, rowsText, castlingText, epText] = parts as [
+    string,
+    string,
+    string,
+    string,
+  ]
   const turn: Color = turnText === 'black' ? 'black' : 'white'
   const rows = rowsText.split('/')
   if (rows.length !== 8) return null
   const b: Board = rows.map((row) =>
     row.split(',').map((cell) => {
       if (cell === '__') return null
+      if (cell.length !== 2) return null
       const type = KEY_TYPE[cell[0] ?? '']
       if (!type) return null
+      const colorChar = cell[1]
+      if (colorChar !== 'w' && colorChar !== 'b') return null
       return {
         type,
-        color: cell[1] === 'w' ? ('white' as const) : ('black' as const),
-        hasMoved: cell[2] === '1',
+        color: colorChar === 'w' ? ('white' as const) : ('black' as const),
+        hasMoved: false,
       }
     }),
   )
   if (b.some((row) => row.length !== 8)) return null
 
-  // 搜索中仅在兵走两格后才记录过路兵列，这里同样验证
+  // key 中已经只记录「实际可合法吃过路兵」时才存在的过路兵目标
   let epFile: number | null = null
-  if (epText !== '-' && epText.length === 2) {
+  if (epText !== '-') {
+    if (epText.length !== 2) return null
     const epRow = Number(epText[0])
     const epCol = Number(epText[1])
-    const mover: Color = turn === 'white' ? 'black' : 'white'
-    const pawnRow = mover === 'white' ? epRow - 1 : epRow + 1
-    const pawn = b[pawnRow]?.[epCol]
-    if (pawn && pawn.type === 'pawn' && pawn.color === mover) epFile = epCol
+    if (!Number.isInteger(epRow) || epRow < 0 || epRow > 7) return null
+    if (!Number.isInteger(epCol) || epCol < 0 || epCol > 7) return null
+    epFile = epCol
   }
-  return computeHash(b, turn, epFile, getCastlingRights(b))
+
+  let castling = 0
+  if (castlingText !== '-') {
+    for (const ch of castlingText) {
+      if (ch === 'K') castling |= 1
+      else if (ch === 'Q') castling |= 2
+      else if (ch === 'k') castling |= 4
+      else if (ch === 'q') castling |= 8
+      else return null
+    }
+  }
+
+  return computeHash(b, turn, epFile, castling)
 }
 
 function initRepetition(positionHistory: readonly string[]): void {
@@ -219,7 +239,10 @@ function quiescence(
   const savedBKR = trackedBlackKingRow
   const savedBKC = trackedBlackKingCol
   const savedMat = trackedMaterial
-  const oldEpFile = enPassantTarget ? enPassantTarget.col : null
+  const oldEpFile =
+    enPassantTarget && canCaptureEnPassant(board, color, enPassantTarget)
+      ? enPassantTarget.col
+      : null
   let best = standPat
 
   for (let idx = 0; idx < n; idx++) {
@@ -243,7 +266,13 @@ function quiescence(
     }
 
     const nextEpFile =
-      piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2 ? move.fromCol : null
+      piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2
+        ? getEnPassantFileAfterDoublePush(
+            board,
+            { row: move.fromRow, col: move.fromCol },
+            { row: move.toRow, col: move.toCol },
+          )
+        : null
     const oldHash = searchHash
     const oldCastling = searchCastlingRights
     const hashResult = hashAfterMove(board, oldHash, move, oldEpFile, nextEpFile, oldCastling)
@@ -348,7 +377,9 @@ function pvs(
     if (allowNull && depth >= 3 && staticEval >= beta && hasNonPawnMaterial(color)) {
       const reduction = depth >= 7 ? 4 : 3
       let nullHash = hash ^ zobristBlackToMove
-      if (enPassantTarget) nullHash ^= zobristEnPassant[enPassantTarget.col]!
+      if (enPassantTarget && canCaptureEnPassant(board, color, enPassantTarget)) {
+        nullHash ^= zobristEnPassant[enPassantTarget.col]!
+      }
       setSearchHash(nullHash >>> 0)
       const score = -pvs(
         depth - 1 - reduction,
@@ -383,7 +414,10 @@ function pvs(
   const savedBKC = trackedBlackKingCol
   const savedMat = trackedMaterial
   const savedCastling = searchCastlingRights
-  const oldEpFile = enPassantTarget ? enPassantTarget.col : null
+  const oldEpFile =
+    enPassantTarget && canCaptureEnPassant(board, color, enPassantTarget)
+      ? enPassantTarget.col
+      : null
 
   const canPruneQuiets = !isPV && !inCheck
   const futile = canPruneQuiets && depth <= 3 && staticEval + FUTILITY_MARGIN[depth]! <= alpha
@@ -402,7 +436,13 @@ function pvs(
     const isQuiet = !capturedPieceOf(move) && !move.promotion
 
     const nextEpFile =
-      piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2 ? move.fromCol : null
+      piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2
+        ? getEnPassantFileAfterDoublePush(
+            board,
+            { row: move.fromRow, col: move.fromCol },
+            { row: move.toRow, col: move.toCol },
+          )
+        : null
     const hashResult = hashAfterMove(board, hash, move, oldEpFile, nextEpFile, savedCastling)
     setSearchHash(hashResult.hash)
     setSearchCastlingRights(hashResult.castlingRights)
@@ -572,7 +612,10 @@ export function iterativeDeepeningEnhanced(
   }
 
   const rootHash = searchHash
-  const oldEpFile = initialEpTarget ? initialEpTarget.col : null
+  const oldEpFile =
+    initialEpTarget && canCaptureEnPassant(board, searchColor, initialEpTarget)
+      ? initialEpTarget.col
+      : null
 
   const searchRoot = (
     depth: number,
@@ -595,7 +638,13 @@ export function iterativeDeepeningEnhanced(
       const move = moves[order[idx]!]!
       const piece = board[move.fromRow]![move.fromCol]!
       const nextEpFile =
-        piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2 ? move.fromCol : null
+        piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2
+          ? getEnPassantFileAfterDoublePush(
+              board,
+              { row: move.fromRow, col: move.fromCol },
+              { row: move.toRow, col: move.toCol },
+            )
+          : null
       const hashResult = hashAfterMove(board, rootHash, move, oldEpFile, nextEpFile, savedCastling)
       setSearchHash(hashResult.hash)
       setSearchCastlingRights(hashResult.castlingRights)
