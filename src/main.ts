@@ -4,11 +4,17 @@ import { i18n } from './i18n'
 import './assets/styles.css'
 import { bootstrapApp } from './bootstrap'
 
+const RETRY_DELAY_MS = 500
+
 const start = async () => {
-  try {
-    await bootstrapApp()
-  } catch (err) {
-    console.error('应用初始化失败，直接挂载主界面', err)
+  let ready = false
+  while (!ready) {
+    try {
+      await bootstrapApp()
+      ready = true
+    } catch (err) {
+      await new Promise((resolve) => window.setTimeout(resolve, RETRY_DELAY_MS))
+    }
   }
   createApp(App).use(i18n).mount('#app')
 }

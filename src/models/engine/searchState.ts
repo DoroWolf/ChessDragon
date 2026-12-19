@@ -16,7 +16,6 @@ export let searchColor: Color = 'white'
 export let searchStyle: AIStyle = 'balanced'
 export let searchDifficulty: number = 3
 export let searchUseKbnkKnowledge: boolean = false
-/** 是否启用增强搜索与增强评估（见 DifficultyProfile.enhancedSearch） */
 export let searchEnhanced: boolean = false
 export let searchHash: number = 0
 export let searchCastlingRights: number = 0
@@ -31,6 +30,10 @@ export function getRepetitionCount(key: string): number {
   return repetitionCounts.get(key) ?? 0
 }
 
+export function debugStats(): { nodes: number; limit: number; stopped: boolean } {
+  return { nodes: searchNodes, limit: searchTimeLimit, stopped: searchStopped }
+}
+
 export function addRepetition(key: string): void {
   repetitionCounts.set(key, getRepetitionCount(key) + 1)
 }
@@ -41,19 +44,17 @@ export function removeRepetition(key: string): void {
   else repetitionCounts.set(key, count - 1)
 }
 
-// Setter 函数——因为 let 导出的变量在其他模块中不可直接赋值
 export function setSearchHash(v: number): void { searchHash = v }
 export function setSearchCastlingRights(v: number): void { searchCastlingRights = v }
 export function setSearchNodes(v: number): void { searchNodes = v }
 export function incSearchNodes(): void { searchNodes++ }
 export function setSearchStopped(v: boolean): void { searchStopped = v }
 
-// 增量追踪：王的位置和总子力
 export let trackedWhiteKingRow = 7
 export let trackedWhiteKingCol = 4
 export let trackedBlackKingRow = 0
 export let trackedBlackKingCol = 4
-export let trackedMaterial = 0 // 总子力（不包括王）
+export let trackedMaterial = 0
 
 export function getKingRow(color: Color): number {
   return color === 'white' ? trackedWhiteKingRow : trackedBlackKingRow
@@ -73,8 +74,6 @@ export function setKingPos(color: Color, row: number, col: number): void {
   }
 }
 
-// 走法后增量追踪更新
-// 必须在 makeMove 之后调用
 export function updateTrackingAfterMove(move: AIDetailedMove, materialDelta: number): void {
   const movedPiece = board[move.toRow]![move.toCol]!
   if (movedPiece && movedPiece.type === 'king') {

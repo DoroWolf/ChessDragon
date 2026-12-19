@@ -53,6 +53,7 @@ import {
   setSearchHash,
   setSearchCastlingRights,
   incSearchNodes,
+  debugStats,
 } from './searchState'
 
 const MATE_BOUND = MATE_SCORE - 1000
@@ -713,6 +714,11 @@ export function iterativeDeepeningEnhanced(
     }
 
     bestScore = result.score
+    // eslint-disable-next-line no-console
+    {
+      const st = debugStats()
+      console.log(`[bench] depth ${depth} score ${result.score} nodes ${st.nodes} limit ${st.limit} stopped ${st.stopped}`)
+    }
     const bestIndex = moves.indexOf(bestMove)
     order = [bestIndex, ...order.filter((i) => i !== bestIndex)]
 
