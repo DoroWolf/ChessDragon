@@ -127,7 +127,7 @@ const getOverlayTexture = (
     return canPremove ? boardPremovePlaceable : boardMovePlaceable
   }
 
-  if (lastMove) {
+  if (!selectedSquare && lastMove) {
     if (
       (lastMove.from.row === row && lastMove.from.col === col) ||
       (lastMove.to.row === row && lastMove.to.col === col)
