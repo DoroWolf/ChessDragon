@@ -49,8 +49,8 @@
           <span class="setting-label">{{ t('settings.language') }}</span>
           <div class="select-wrapper">
             <select :value="locale" @change="handleLocaleChange" class="custom-select">
-              <option value="zh-CN">{{ t('settings.langZh') }}</option>
-              <option value="en-US">{{ t('settings.langEn') }}</option>
+              <option value="zh-CN">简体中文</option>
+              <option value="en-US">English</option>
             </select>
           </div>
         </div>

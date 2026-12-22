@@ -80,7 +80,7 @@ export const INVFLAP: number[] = [
 /** 左右对称折叠后的兵线（file） */
 export const FILE_TO_FILE: number[] = [0, 1, 2, 3, 3, 2, 1, 0]
 
-/** 王对王索引（K2 编码），-1 表示不合法的王位置组合 */
+/** 王对王索引（K2 编码），-1 表示无效的王位置组合 */
 export const KK_IDX: number[][] = [
   [
     -1, -1, -1, 0, 1, 2, 3, 4,
