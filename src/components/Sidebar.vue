@@ -231,9 +231,11 @@ const showConfirmModal = ref(false)
 const confirmMessage = ref('')
 const pendingAction = ref<'draw' | 'resign' | 'home' | null>(null)
 
+const hasHumanMoved = computed(() => props.movedColors.white || props.movedColors.black)
+  
 const isUndoUnlocked = computed(() => {
   const moved = props.movedColors
-  if (props.gameMode === 'human') return moved.white && moved.black
+  if (props.gameMode === 'human') return hasHumanMoved.value
   if (props.gameMode === 'ai' || props.gameMode === 'remote') {
     return props.playerColor === 'black' ? moved.black : moved.white
   }
@@ -249,7 +251,8 @@ const isUndoDisabled = computed(() => {
 })
 
 const isGameActionDisabled = computed(() => {
-  return !props.hasGameStarted || props.isGameOver || !!props.gameStatus
+  const hasStarted = props.hasGameStarted || (props.gameMode === 'human' && hasHumanMoved.value)
+  return !hasStarted || props.isGameOver || !!props.gameStatus
 })
 
 const isDrawOfferDisabled = computed(() => {
