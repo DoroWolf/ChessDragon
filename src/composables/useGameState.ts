@@ -1314,7 +1314,8 @@ export function useGameState(
     }
 
     premove.value = null
-
+let undoneColor: Color | null = null
+    
     // AI 对局中，悔棋撤回两步（撤消 AI 的走棋 + 玩家的上一步）
     if (gameMode.value === 'ai') {
       cancelAIMove()
@@ -1351,7 +1352,8 @@ export function useGameState(
     } else {
       const previousState = boardHistory.value.pop()
       if (!previousState) return
-
+      
+      undoneColor = previousState.currentTurn
       restoreHistoryState(previousState)
       moveHistory.value.pop()
       if (positionHistory.value.length > 1) {
@@ -1364,11 +1366,19 @@ export function useGameState(
     promotionStyle.value = {}
 
     if (!isGameOver.value && boardHistory.value.length >= 0) {
-      if (!hasGameStarted.value) {
-        hasGameStarted.value = true
-      }
-      if (!clockStarted.value && isClockEnabled.value) {
-        startClock(currentTurn.value)
+      if (gameMode.value === 'human' && !hasGameStarted.value) {
+        // 首轮悔棋后继续当前一方的计时，但白方首步悔棋不应启动黑方回合。
+        if (undoneColor === 'black') {
+          hasGameStarted.value = true
+        }
+        if (undoneColor && isClockEnabled.value) startClock(currentTurn.value)
+      } else {
+        if (!hasGameStarted.value) {
+          hasGameStarted.value = true
+        }
+        if (!clockStarted.value && isClockEnabled.value) {
+          startClock(currentTurn.value)
+        }
       }
     }
   }
