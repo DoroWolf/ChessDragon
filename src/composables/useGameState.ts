@@ -451,6 +451,8 @@ export function useGameState(
       startClock(nextTurn)
     } else if (isRoundComplete) {
       startClock(nextTurn)
+    } else if (gameMode.value === 'human') {
+      stopClock()
     }
   }
 
