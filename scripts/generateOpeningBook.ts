@@ -18,7 +18,7 @@ import {
   type Board,
   type Color,
   type PieceType,
-} from '../src/models/chess.ts
+} from '../src/models/chess.ts'
   
 // ============================================================
 // Types
