@@ -13,7 +13,13 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse as parseYaml } from 'yaml'
-
+import {
+  canCaptureEnPassant,
+  type Board,
+  type Color,
+  type PieceType,
+} from '../src/models/chess.ts
+  
 // ============================================================
 // Types
 // ============================================================
@@ -167,6 +173,16 @@ function copyBoard(b: (string | null)[][]): (string | null)[][] {
   return b.map(row => [...row])
 }
 
+function toEngineBoard(b: (string | null)[][]): Board {
+  return b.map(row =>
+    row.map(pieceStr => {
+      if (!pieceStr) return null
+      const [type, color] = pieceStr.split(':') as [PieceType, Color]
+      return { type, color, hasMoved: false }
+    }),
+  )
+}
+
 const ALL_CASTLING = 15 // 0b1111
 
 function removeCastling(rights: number, color: string, side: string): number {
@@ -199,7 +215,7 @@ function applyRawMove(
   if (!pieceStr) throw new Error(`No piece at ${fr},${fc}`)
   const [pt, pieceColor] = pieceStr.split(':') as [string, string]
 
-  const enemy = turn === 'white' ? 'black' : 'white'
+  const enemy: Color = turn === 'white' ? 'black' : 'white'
   let newCastling = castling
   let newEpFile: number | null = null
 
@@ -256,7 +272,15 @@ function applyRawMove(
       }
     }
   }
-
+  if (
+    newEpFile !== null &&
+    !canCaptureEnPassant(toEngineBoard(board), enemy, {
+      row: (fr + tr) / 2,
+      col: fc,
+    })
+  ) {
+    newEpFile = null
+  }
   return { board, turn: enemy, castling: newCastling, epFile: newEpFile }
 }
 
