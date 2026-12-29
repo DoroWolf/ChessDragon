@@ -8,8 +8,8 @@ export interface DifficultyProfile {
   tablebaseLevel: number
   useKbnkKnowledge: boolean
   useOpeningBook: boolean
-  /** 使用增强搜索（PVS / 空着裁剪 / LMR 等）与增强评估 */
   enhancedSearch: boolean
+  alternativeMargin: number
 }
 
 export const DIFFICULTY_PROFILES: Record<AIDifficulty, DifficultyProfile> = {
@@ -22,6 +22,7 @@ export const DIFFICULTY_PROFILES: Record<AIDifficulty, DifficultyProfile> = {
     useKbnkKnowledge: false,
     useOpeningBook: false,
     enhancedSearch: false,
+    alternativeMargin: 150,
   },
   2: {
     moveTimeMs: 150,
@@ -32,6 +33,7 @@ export const DIFFICULTY_PROFILES: Record<AIDifficulty, DifficultyProfile> = {
     useKbnkKnowledge: false,
     useOpeningBook: true,
     enhancedSearch: false,
+    alternativeMargin: 120,
   },
   3: {
     moveTimeMs: 180,
@@ -42,6 +44,7 @@ export const DIFFICULTY_PROFILES: Record<AIDifficulty, DifficultyProfile> = {
     useKbnkKnowledge: true,
     useOpeningBook: true,
     enhancedSearch: false,
+    alternativeMargin: 100,
   },
   4: {
     moveTimeMs: 500,
@@ -52,6 +55,7 @@ export const DIFFICULTY_PROFILES: Record<AIDifficulty, DifficultyProfile> = {
     useKbnkKnowledge: true,
     useOpeningBook: true,
     enhancedSearch: false,
+    alternativeMargin: 80,
   },
   5: {
     moveTimeMs: 2500,
@@ -62,6 +66,7 @@ export const DIFFICULTY_PROFILES: Record<AIDifficulty, DifficultyProfile> = {
     useKbnkKnowledge: true,
     useOpeningBook: true,
     enhancedSearch: true,
+    alternativeMargin: 60,
   },
 }
 

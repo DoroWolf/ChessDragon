@@ -19,7 +19,7 @@ import {
   TT_EXACT,
   TT_MASK,
 } from './types'
-import type { AIDetailedMove } from './types'
+import type { AIDetailedMove, RootAlternativeOptions, RootSearchResult } from './types'
 import {
   computeHash,
   hashAfterMove,
@@ -40,6 +40,7 @@ import {
   searchCastlingRights,
   searchStopped,
   checkTimeLimit,
+  extendSearchTimeLimit,
   getKingRow,
   getKingCol,
   updateTrackingAfterMove,
@@ -584,7 +585,8 @@ export function iterativeDeepeningEnhanced(
   maxDepth: number,
   moveHint: AIDetailedMove | null,
   positionHistory: readonly string[],
-): { bestMove: AIDetailedMove; score: number } | null {
+  options: RootAlternativeOptions = {},
+): RootSearchResult | null {
   nodeCounter = 0
   initRepetition(positionHistory)
 
@@ -617,6 +619,63 @@ export function iterativeDeepeningEnhanced(
     initialEpTarget && canCaptureEnPassant(board, searchColor, initialEpTarget)
       ? initialEpTarget.col
       : null
+
+  const rootMoveScores: number[] = Array.from({ length: n }, () => -INF)
+
+  const searchSingleRootMove = (
+    move: AIDetailedMove,
+    childDepth: number,
+    childAlpha: number,
+    childBeta: number,
+  ): number => {
+    const savedWKR = trackedWhiteKingRow
+    const savedWKC = trackedWhiteKingCol
+    const savedBKR = trackedBlackKingRow
+    const savedBKC = trackedBlackKingCol
+    const savedMat = trackedMaterial
+    const savedCastling = searchCastlingRights
+
+    const piece = board[move.fromRow]![move.fromCol]!
+    const nextEpFile =
+      piece.type === 'pawn' && Math.abs(move.toRow - move.fromRow) === 2
+        ? getEnPassantFileAfterDoublePush(
+            board,
+            { row: move.fromRow, col: move.fromCol },
+            { row: move.toRow, col: move.toCol },
+          )
+        : null
+    const hashResult = hashAfterMove(board, rootHash, move, oldEpFile, nextEpFile, savedCastling)
+    setSearchHash(hashResult.hash)
+    setSearchCastlingRights(hashResult.castlingRights)
+
+    const matDelta = computeMaterialDelta(move)
+    const { changes, newEnPassantTarget } = makeMove(board, move)
+    updateTrackingAfterMove(move, matDelta)
+
+    const newLastMove = {
+      from: { row: move.fromRow, col: move.fromCol },
+      to: { row: move.toRow, col: move.toCol },
+    }
+
+    pathHashes[0] = rootHash
+    const score = -pvs(
+      childDepth,
+      childAlpha,
+      childBeta,
+      1,
+      newEnPassantTarget,
+      newLastMove,
+      opponent,
+      true,
+    )
+
+    unmakeMove(board, changes)
+    setSearchHash(rootHash)
+    setSearchCastlingRights(savedCastling)
+    restoreTracking(savedWKR, savedWKC, savedBKR, savedBKC, savedMat)
+
+    return score
+  }
 
   const searchRoot = (
     depth: number,
@@ -676,6 +735,7 @@ export function iterativeDeepeningEnhanced(
 
       if (searchStopped) break
 
+      rootMoveScores[order[idx]!] = score
       if (score > best) best = score
       if (score > a) {
         a = score
@@ -687,8 +747,46 @@ export function iterativeDeepeningEnhanced(
     return { score: best, move: bestMove }
   }
 
+  const collectAlternatives = (
+    best: AIDetailedMove,
+    bestScoreVal: number,
+    bestDepthVal: number,
+  ): AIDetailedMove[] => {
+    const margin = options.alternativeMargin ?? 0
+    if (margin <= 0 || bestDepthVal <= 0) return []
+    if (Math.abs(bestScoreVal) >= MATE_BOUND) return []
+
+    const threshold = bestScoreVal - margin
+    extendSearchTimeLimit(options.extraTimeMs ?? 0)
+
+    const alternatives: AIDetailedMove[] = []
+    for (let idx = 0; idx < order.length; idx++) {
+      const moveIdx = order[idx]!
+      const move = moves[moveIdx]!
+      if (move === best) continue
+      // 上界都达不到门槛的走法不可能入选，跳过验证
+      if (rootMoveScores[moveIdx]! < threshold) continue
+      if (checkTimeLimit()) break
+      const score = searchSingleRootMove(move, bestDepthVal - 1, -threshold - 1, -threshold)
+      // 超时时 pvs 返回 0（结果不可信），直接停止收集
+      if (searchStopped) break
+      // 必须是「零窗搜索确认达到上界」的走法（score > threshold）；
+      // 静态搜索用硬 beta 回传，等于 threshold 的结果不保证真能达到门槛。
+      if (score > threshold) alternatives.push(move)
+    }
+    return alternatives
+  }
+
   let bestMove = moves[order[0]!]!
   let bestScore = -INF
+  let bestDepth = 0
+
+  const buildResult = (): RootSearchResult => ({
+    bestMove,
+    score: bestScore,
+    depth: bestDepth,
+    alternatives: collectAlternatives(bestMove, bestScore, bestDepth),
+  })
 
   for (let depth = 1; depth <= maxDepth; depth++) {
     let window = 35
@@ -700,7 +798,7 @@ export function iterativeDeepeningEnhanced(
       result = searchRoot(depth, alpha, beta)
       // 本轮中已确认优于窗口下界的走法可以直接采用（即使随后超时）
       if (result.move) bestMove = result.move
-      if (searchStopped) return { bestMove, score: bestScore }
+      if (searchStopped) return buildResult()
 
       if (result.score <= alpha) {
         beta = Math.floor((alpha + beta) / 2)
@@ -714,6 +812,7 @@ export function iterativeDeepeningEnhanced(
     }
 
     bestScore = result.score
+    bestDepth = depth
     // eslint-disable-next-line no-console
     {
       const st = debugStats()
@@ -729,5 +828,5 @@ export function iterativeDeepeningEnhanced(
     }
   }
 
-  return { bestMove, score: bestScore }
+  return buildResult()
 }

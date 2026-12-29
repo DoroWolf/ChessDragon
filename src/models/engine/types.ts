@@ -64,6 +64,18 @@ export interface BoardChange {
   oldPiece: Piece | null
 }
 
+export interface RootAlternativeOptions {
+  alternativeMargin?: number
+  extraTimeMs?: number
+}
+
+export interface RootSearchResult {
+  bestMove: AIDetailedMove
+  score: number
+  depth: number
+  alternatives: AIDetailedMove[]
+}
+
 export interface SearchState {
   board: Board
   searchColor: Color

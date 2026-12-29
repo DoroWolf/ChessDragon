@@ -103,6 +103,15 @@ export function checkTimeLimit(): boolean {
   return false
 }
 
+export function getSearchTimeLimit(): number {
+  return searchTimeLimit
+}
+
+export function extendSearchTimeLimit(extraMs: number): void {
+  if (extraMs > 0) searchTimeLimit += extraMs
+  searchStopped = false
+}
+
 export function computeMaterialDelta(move: AIDetailedMove): number {
   const piece = board[move.fromRow]![move.fromCol]!
   let delta = 0

@@ -2,12 +2,17 @@ import type { Board, Color, Square } from '../chess'
 import { getEnPassantTarget } from '../chess'
 import type { AIDifficulty, AIStyle, AIDetailedMove } from './types'
 import { PIECE_VALUES, MAX_DEPTH } from './types'
-import { makeMove, unmakeMove } from './boardChange'
 import { generateLegalMoves, } from './moveGeneration'
 import { killerMoves, historyTable } from './killerHistory'
 import { iterativeDeepening } from './iterativeDeepening'
 import { iterativeDeepeningEnhanced } from './enhancedSearch'
-import { findKing, initSearchState, searchHash, searchCastlingRights } from './searchState'
+import {
+  findKing,
+  getSearchTimeLimit,
+  initSearchState,
+  searchHash,
+  searchCastlingRights,
+} from './searchState'
 import {
   board,
   getKingRow,
@@ -118,35 +123,34 @@ export async function searchPosition(
 
   setTTEnabled(!blunderThisMove)
 
+  const randomizeMove = useRandomness && (style === 'unpredictable' || difficulty <= 2)
+  const rootOptions = {
+    alternativeMargin: randomizeMove ? profile.alternativeMargin : 0,
+    extraTimeMs: randomizeMove
+      ? Math.max(8, Math.min(80, Math.floor(getSearchTimeLimit() * 0.5)))
+      : 0,
+  }
+
   const moveHint = blunderThisMove ? null : tablebaseMoveHint
   const result =
     profile.enhancedSearch && !blunderThisMove
-      ? iterativeDeepeningEnhanced(epTarget, lastMove, effectiveMaxDepth, moveHint, positionHistory)
-      : iterativeDeepening(epTarget, lastMove, effectiveMaxDepth, moveHint)
+      ? iterativeDeepeningEnhanced(
+          epTarget,
+          lastMove,
+          effectiveMaxDepth,
+          moveHint,
+          positionHistory,
+          rootOptions,
+        )
+      : iterativeDeepening(epTarget, lastMove, effectiveMaxDepth, moveHint, rootOptions)
 
   if (!result) return moves[0]!
 
-  if (useRandomness && (style === 'unpredictable' || difficulty <= 2)) {
-    const topMoves: AIDetailedMove[] = [result.bestMove]
-
-    for (const move of moves) {
-      if (move === result.bestMove) continue
-      const { changes } = makeMove(board, move)
-      unmakeMove(board, changes)
-      const r = Math.random()
-      if (r < 0.3 / moves.length) {
-        topMoves.push(move)
-      }
+  if (randomizeMove) {
+    const pool = [result.bestMove, ...result.alternatives]
+    if (pool.length > 1) {
+      return pool[Math.floor(Math.random() * pool.length)]!
     }
-
-    if (topMoves.length > 1 && difficulty <= 1) {
-      if (Math.random() < 0.3) {
-        return moves[Math.floor(Math.random() * moves.length)]!
-      }
-    }
-
-    const randomIndex = Math.floor(Math.random() * topMoves.length)
-    return topMoves[randomIndex]!
   }
 
   return result.bestMove
