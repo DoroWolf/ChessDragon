@@ -44,7 +44,6 @@ const getOverlayTexture = (
   row: number,
   col: number,
   premove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
-  lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
   canPremove?: boolean,
   isChess960 = false,
 ): string | null => {
@@ -127,13 +126,22 @@ const getOverlayTexture = (
     return canPremove ? boardPremovePlaceable : boardMovePlaceable
   }
 
-  if (!selectedSquare && lastMove) {
-    if (
-      (lastMove.from.row === row && lastMove.from.col === col) ||
-      (lastMove.to.row === row && lastMove.to.col === col)
-    ) {
-      return boardMoveHover
-    }
+  return null
+}
+
+const getHistoryOverlayTexture = (
+  row: number,
+  col: number,
+  lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
+): string | null => {
+  if (!lastMove) {
+    return null
+  }
+  if (
+    (lastMove.from.row === row && lastMove.from.col === col) ||
+    (lastMove.to.row === row && lastMove.to.col === col)
+  ) {
+    return boardMoveHover
   }
   return null
 }
@@ -205,6 +213,7 @@ const getOverlayTexture = (
     getDisplayedFile,
     getDisplayedRank,
     getOverlayTexture,
+    getHistoryOverlayTexture,
     getPieceImage,
     pieceScale,
     boardGridRef,

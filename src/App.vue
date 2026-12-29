@@ -43,6 +43,7 @@
       :can-premove="canPremove"
       :is-chess960="isChess960"
       :get-overlay-texture="getOverlayTexture"
+      :get-history-overlay-texture="getHistoryOverlayTexture"
       :get-piece-image="getPieceImage"
       :get-square-label="getSquareLabel"
       :is-white-square="isWhiteSquare"
@@ -204,8 +205,14 @@ onMounted(() => {
   initialSetup.value = undefined
 })
 
-const { isFlipped, getOverlayTexture, getPieceImage, getSquareLabel, isWhiteSquare } =
-  useBoardDisplay()
+const {
+  isFlipped,
+  getOverlayTexture,
+  getHistoryOverlayTexture,
+  getPieceImage,
+  getSquareLabel,
+  isWhiteSquare,
+} = useBoardDisplay()
 
 const pieceScale = ref(2)
 

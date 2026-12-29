@@ -26,6 +26,7 @@
         :is-chess960="false"
         :markers="coinMarkers"
         :get-overlay-texture="getChallengeOverlayTexture"
+        :get-history-overlay-texture="getHistoryOverlayTexture"
         :get-piece-image="getPieceImage"
         :get-square-label="getSquareLabel"
         :is-white-square="isWhiteSquare"
@@ -94,7 +95,13 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const { getOverlayTexture, getPieceImage, getSquareLabel, isWhiteSquare } = useBoardDisplay()
+const {
+  getOverlayTexture,
+  getHistoryOverlayTexture,
+  getPieceImage,
+  getSquareLabel,
+  isWhiteSquare,
+} = useBoardDisplay()
 const pieceScale = ref(2)
 
 const {
@@ -170,7 +177,6 @@ const getChallengeOverlayTexture: typeof getOverlayTexture = (
   row,
   col,
   premove,
-  lastMove,
   canPremove,
   isChess960,
 ) => {
@@ -191,7 +197,6 @@ const getChallengeOverlayTexture: typeof getOverlayTexture = (
     row,
     col,
     premove,
-    lastMove,
     canPremove,
     isChess960,
   )

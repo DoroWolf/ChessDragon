@@ -56,6 +56,7 @@
           :is-chess960="false"
           :animate-moves="false"
           :get-overlay-texture="getEditorOverlayTexture"
+          :get-history-overlay-texture="getHistoryOverlayTexture"
           :get-piece-image="getEditorPieceImage"
           :get-square-label="getSquareLabel"
           :is-white-square="isWhiteSquare"
@@ -247,8 +248,14 @@ watchEffect(() => {
 
 const { isSoundEnabled, coordinateLabelMode, theme } = useSettings()
 
-const { isFlipped, getOverlayTexture, getPieceImage, getSquareLabel, isWhiteSquare } =
-  useBoardDisplay()
+const {
+  isFlipped,
+  getOverlayTexture,
+  getHistoryOverlayTexture,
+  getPieceImage,
+  getSquareLabel,
+  isWhiteSquare,
+} = useBoardDisplay()
 
 const CASTLING_RIGHTS: CastlingRight[] = ['K', 'Q', 'k', 'q']
 
@@ -280,32 +287,24 @@ const isCopied = ref(false)
 const copyFailed = ref(false)
 const showQuickPlayModes = ref(false)
 
-/** FEN 单行栏：既是输出，也可以直接编辑 / 粘贴后载入 */
 const fenText = ref('')
 
 const dragStartSquare = ref<Square | null>(null)
 const isDragging = computed(() => dragStartSquare.value !== null)
 const hoverSquare = ref<Square | null>(null)
 const isPainting = ref(false)
-/** 本次刷棋盘是否已移动到其他格子；移动过则不再触发单击的快捷删除 */
 const paintMoved = ref(false)
 const paintStartSquare = ref<Square | null>(null)
-/** 起始格在按下前是否已是同款棋子（仅单击时移除） */
 const paintStartSame = ref(false)
 const mousePos = ref({ x: 0, y: 0 })
 const pieceScale = ref(2)
 
 const isCursorTool = computed(() => selectedTool.value.kind === 'cursor')
 
-/** 走棋方下拉：用显式事件把 string 收敛回 Color */
 const handleTurnChange = (event: Event) => {
   turn.value = (event.target as HTMLSelectElement).value === 'black' ? 'black' : 'white'
 }
 
-/**
- * 叠加纹理：拖拽时在光标所在格显示 move_highlight（位于棋子之下），
- * 其余情况沿用对局页的通用逻辑（编辑器未传入走法/上一步，故通常为 null）。
- */
 const getEditorOverlayTexture: typeof getOverlayTexture = (
   currentBoard,
   selectedSquare,
@@ -315,7 +314,6 @@ const getEditorOverlayTexture: typeof getOverlayTexture = (
   row,
   col,
   premove,
-  lastMove,
   canPremove,
   isChess960,
 ) => {
@@ -329,7 +327,6 @@ const getEditorOverlayTexture: typeof getOverlayTexture = (
     row,
     col,
     premove,
-    lastMove,
     canPremove,
     isChess960,
   )

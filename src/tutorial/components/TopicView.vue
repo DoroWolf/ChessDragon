@@ -26,6 +26,7 @@
           :can-premove="false"
           :is-chess960="false"
           :get-overlay-texture="getOverlayTexture"
+          :get-history-overlay-texture="getHistoryOverlayTexture"
           :get-piece-image="getPieceImage"
           :get-square-label="getSquareLabel"
           :is-white-square="isWhiteSquare"
@@ -73,6 +74,7 @@
           :can-premove="false"
           :is-chess960="false"
           :get-overlay-texture="getInfoOverlayTexture"
+          :get-history-overlay-texture="getHistoryOverlayTexture"
           :get-piece-image="getPieceImage"
           :get-square-label="getSquareLabel"
           :is-white-square="isWhiteSquare"
@@ -152,18 +154,21 @@ const props = withDefaults(defineProps<Props>(), {
 
 const { t } = useI18n()
 
-const { getOverlayTexture, getPieceImage, getSquareLabel, isWhiteSquare } = useBoardDisplay()
+const {
+  getOverlayTexture,
+  getHistoryOverlayTexture,
+  getPieceImage,
+  getSquareLabel,
+  isWhiteSquare,
+} = useBoardDisplay()
 const pieceScale = ref(2)
-// 棋盘尺寸由专题页持有：切换挑战时 TutorialBoard 会重挂载，用户手动调整过的尺寸仍保留
 const boardSize = ref<number | null>(null)
 const idleMousePos = { x: 0, y: 0 }
 
-/** 关卡判定：讲解页与讲解步骤都不计入关卡数 */
 const isChallenge = (step: TutorialStep): step is TutorialChallenge =>
   step.kind === 'collect-coins' || step.kind === 'move-as-required' || step.kind === 'promote'
 
 const step = ref(0)
-// 完成弹窗出现后仍停留在最后一步，所以索引最多到末尾
 const stepIndex = computed(() => Math.min(step.value, props.topic.steps.length - 1))
 const currentStep = computed<TutorialStep | null>(() => props.topic.steps[stepIndex.value] ?? null)
 
@@ -250,7 +255,6 @@ const getInfoOverlayTexture: typeof getOverlayTexture = (
   row,
   col,
   premove,
-  lastMove,
   canPremove,
   isChess960,
 ) => {
@@ -267,7 +271,6 @@ const getInfoOverlayTexture: typeof getOverlayTexture = (
     row,
     col,
     premove,
-    lastMove,
     canPremove,
     isChess960,
   )

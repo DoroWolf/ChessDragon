@@ -58,21 +58,27 @@
 
             <img
               v-if="
-                getOverlayTexture(
-                  board,
-                  selectedSquare,
-                  possibleMoves,
-                  isDragging,
-                  hoverSquare,
+                historyOverlayTextureAt(
                   actualRow(displayRow - 1),
                   actualCol(displayCol - 1),
-                  premove,
-                  lastMove,
-                  canPremove,
-                  isChess960,
                 )
               "
-              class="square-background overlay"
+              class="square-background overlay history"
+              draggable="false"
+              :src="
+                historyOverlayTextureAt(
+                  actualRow(displayRow - 1),
+                  actualCol(displayCol - 1),
+                )!
+              "
+              alt=""
+            />
+
+            <img
+              v-if="
+                moveOverlayTextureAt(actualRow(displayRow - 1), actualCol(displayCol - 1))
+              "
+              class="square-background overlay move"
               :class="{
                 placeable: isMovePlaceableOverlay(
                   actualRow(displayRow - 1),
@@ -85,19 +91,7 @@
               }"
               draggable="false"
               :src="
-                getOverlayTexture(
-                  board,
-                  selectedSquare,
-                  possibleMoves,
-                  isDragging,
-                  hoverSquare,
-                  actualRow(displayRow - 1),
-                  actualCol(displayCol - 1),
-                  premove,
-                  lastMove,
-                  canPremove,
-                  isChess960,
-                )!
+                moveOverlayTextureAt(actualRow(displayRow - 1), actualCol(displayCol - 1))!
               "
               alt=""
             />
@@ -309,9 +303,13 @@ const props = withDefaults(
       row: number,
       col: number,
       premove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
-      lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
       canPremove?: boolean,
       isChess960?: boolean,
+    ) => string | null
+    getHistoryOverlayTexture: (
+      row: number,
+      col: number,
+      lastMove?: { from: { row: number; col: number }; to: { row: number; col: number } } | null,
     ) => string | null
     getPieceImage: (
       piece: Piece,
@@ -322,15 +320,11 @@ const props = withDefaults(
     ) => string
     getSquareLabel: (row: number, col: number) => string
     isWhiteSquare: (row: number, col: number) => boolean
-    /** 受控的棋盘像素尺寸；未传入时由组件内部自行管理（默认 80vmin） */
     boardSize?: number | null
-    /** 是否为棋子移动播放动画（默认开启；拖拽落子不播放） */
     animateMoves?: boolean
   }>(),
   {
-    // 注意：未传入的 boolean prop 会被 Vue 转换为 false，因此必须显式给出默认值
     animateMoves: true,
-    // 保持其余可选 boolean prop 原有的行为（未传入时为 false）
   },
 )
 
@@ -371,12 +365,11 @@ const displayedFile = (displayCol: number): string =>
 
 const displayedRank = (displayRow: number): string => `${8 - actualRow(displayRow - 1)}`
 
-/** 查找某个格子上的额外图层（教程金币等） */
 const markerAt = (row: number, col: number): { row: number; col: number; image: string } | null =>
   props.markers?.find((marker) => marker.row === row && marker.col === col) ?? null
 
-const isMovePlaceableOverlay = (row: number, col: number): boolean => {
-  const overlayTexture = props.getOverlayTexture(
+const moveOverlayTextureAt = (row: number, col: number): string | null =>
+  props.getOverlayTexture(
     props.board,
     props.selectedSquare,
     props.possibleMoves,
@@ -385,12 +378,19 @@ const isMovePlaceableOverlay = (row: number, col: number): boolean => {
     row,
     col,
     props.premove,
-    props.lastMove,
     props.canPremove,
     props.isChess960,
   )
-  return overlayTexture === boardMovePlaceable
+
+const historyOverlayTextureAt = (row: number, col: number): string | null => {
+  if (moveOverlayTextureAt(row, col)) {
+    return null
+  }
+  return props.getHistoryOverlayTexture(row, col, props.lastMove)
 }
+
+const isMovePlaceableOverlay = (row: number, col: number): boolean =>
+  moveOverlayTextureAt(row, col) === boardMovePlaceable
 
 const shouldMirrorMoveableOverlay = (row: number, col: number): boolean => {
   if (!isMovePlaceableOverlay(row, col)) {
@@ -791,6 +791,14 @@ watch(pieceScale, (val) => {
   pointer-events: none;
 }
 
+.square-background.overlay.history {
+  z-index: 1;
+}
+
+.square-background.overlay.move {
+  z-index: 2;
+}
+
 .square-background.overlay.placeable-mirror {
   transform: scaleY(-1);
 }
@@ -858,7 +866,6 @@ watch(pieceScale, (val) => {
   }
 }
 
-/* 额外图层（教程金币等）：居中显示在格子上，位于棋子之下 */
 .marker {
   position: absolute;
   left: 50%;
